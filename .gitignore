@@ -40,6 +40,11 @@ __pycache__/
 venv/
 target/
 vendor/
+
+# LangGraph SqliteSaver runtime checkpoint (grows per run; never commit the DB)
+state.db
+state.db-shm
+state.db-wal
 *.log
 coverage/
 .cache/

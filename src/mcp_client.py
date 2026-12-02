@@ -18,6 +18,7 @@ Env handling (security/observability):
 
 from __future__ import annotations
 
+import logging
 import os
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -29,6 +30,20 @@ from langchain_core.tools import BaseTool
 from src.config import MCPConfig, load_config
 
 SERVER_NAME = "gsd-qdrant"
+
+# gsd-qdrant-mcp writes unconditional debug lines (console.log) to stdout, which is
+# its JSON-RPC stdio transport channel. The Python MCP client cannot parse those as
+# JSON-RPC and logs "Failed to parse JSONRPC message from server" (benign: the real
+# JSON-RPC response lines are delivered separately). Drop only that specific message;
+# genuine transport errors (JSONRPCError payloads) remain visible.
+_NOISE_PREFIX = "Failed to parse JSONRPC message from server"
+
+
+def _benign_stdio_noise_filter(record: logging.LogRecord) -> bool:
+    return not str(record.getMessage()).startswith(_NOISE_PREFIX)
+
+
+logging.getLogger("mcp.client.stdio").addFilter(_benign_stdio_noise_filter)
 
 
 def build_server_spec(cfg: MCPConfig) -> dict[str, object]:

@@ -21,6 +21,7 @@ from __future__ import annotations
 from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import AsyncIterator
+from uuid import uuid4
 
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
@@ -52,14 +53,14 @@ def _sse_payload(trace_event: dict) -> ServerSentEvent:
     return ServerSentEvent(event=name, data=payload)
 
 
-async def _stream_chat(graph, text: str) -> AsyncIterator[ServerSentEvent]:
+async def _stream_chat(graph, text: str, thread_id: str) -> AsyncIterator[ServerSentEvent]:
     """Stream trace events; convert unexpected errors into a terminal error frame.
 
     Never emit malformed data (R008): the error frame is a JSON dict, never the
     raw exception string (which could carry connection details or secrets).
     """
     try:
-        async for ev in run_stream_async(text, graph=graph):
+        async for ev in run_stream_async(text, config={"configurable": {"thread_id": thread_id}}, graph=graph):
             yield _sse_payload(ev)
     except Exception as exc:  # noqa: BLE001 - surfaced as a clean SSE error frame
         yield ServerSentEvent(
@@ -109,7 +110,9 @@ async def chat(request: Request, body: ChatRequest) -> AsyncIterator[ServerSentE
         # Graph not ready (lifespan failed) -> a clean terminal error frame.
         yield ServerSentEvent(event="error", data={"error": "graph_not_available"})
         return
-    async for frame in _stream_chat(graph, body.text):
+    # Unique thread per request: a fixed thread_id would accumulate history in
+    # state.db across conversations, ballooning input tokens on reasoning models.
+    async for frame in _stream_chat(graph, body.text, thread_id=str(uuid4())):
         yield frame
 
 

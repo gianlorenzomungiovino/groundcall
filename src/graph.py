@@ -38,13 +38,56 @@ import sqlite3
 from typing import Any, AsyncIterator, Iterator
 
 from langchain.agents.middleware import ToolErrorMiddleware
-from langchain_core.messages import AIMessage, AnyMessage, BaseMessage
+from langchain_core.messages import AIMessage, AnyMessage, BaseMessage, ToolMessage
 from langgraph.checkpoint.sqlite import SqliteSaver
 from langgraph.graph import END, MessagesState, StateGraph
 from langgraph.graph.state import CompiledStateGraph
 from langgraph.prebuilt import ToolNode
 from langgraph.prebuilt._tool_call_transformer import ToolCallTransformer
 from langchain_core.tools import BaseTool
+
+from src.retrieval import parse_auto_retrieve
+
+# Token budget for retrieval observations fed back to the model. auto_retrieve
+# returns full hit content; replaying it every iteration (plus the retry) pushes
+# input past 100k tokens on reasoning models. We compress retrieval ToolMessages
+# to short citation snippets before invoking the model. Graph state / SSE keep the
+# raw payload (the frontend already formats citations), only the model-bound copy
+# is compacted.
+_SNIPPET_MAX_CHARS = 120
+_MAX_RETRIEVAL_CITATIONS = 6
+
+
+def _compact_retrieval(content: Any) -> str | None:
+    """Compact an auto_retrieve payload into a short citation list, or None if not retrieval."""
+    results = parse_auto_retrieve(content)
+    if not results:
+        return None
+    lines: list[str] = []
+    for r in results[:_MAX_RETRIEVAL_CITATIONS]:
+        snippet = " ".join((r.content or "").split())
+        if len(snippet) > _SNIPPET_MAX_CHARS:
+            snippet = snippet[:_SNIPPET_MAX_CHARS].rstrip() + "\u2026"
+        lines.append(f"[{r.project_id} | {r.score:.2f}] {r.source_path}: {snippet}")
+    if len(results) > _MAX_RETRIEVAL_CITATIONS:
+        lines.append(f"({len(results)} hits total; kept {len(lines)} most relevant)")
+    return "\n".join(lines)
+
+
+def _compress_messages(messages: list[Any]) -> list[Any]:
+    """Replace retrieval ToolMessage content with compact snippets (preserve tool_call_id/name)."""
+    out: list[Any] = []
+    for msg in messages:
+        if isinstance(msg, ToolMessage):
+            compact = _compact_retrieval(msg.content)
+            if compact is not None:
+                msg = ToolMessage(
+                    content=compact,
+                    tool_call_id=msg.tool_call_id,
+                    name=getattr(msg, "name", None),
+                )
+        out.append(msg)
+    return out
 
 DEFAULT_CHECKPOINT_PATH = "state.db"
 DEFAULT_RECURSION_LIMIT = 12
@@ -152,7 +195,7 @@ def build_graph(
     def llm_call(state: MessagesState) -> dict[str, list[BaseMessage]]:
         messages = [
             {"role": "system", "content": SYSTEM_PROMPT},
-            *state["messages"],
+            *_compress_messages(state["messages"]),
         ]
         response = bound_model.invoke(messages)
         return {"messages": [response]}

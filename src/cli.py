@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import asyncio
 import sys
+from uuid import uuid4
 
 from src.config import load_config, resolve_model
 from src.graph import build_graph, run_stream_async
@@ -26,7 +27,7 @@ async def demo(query: str) -> int:
 
         print(f"[user] {query}")
         got_final = False
-        async for ev in run_stream_async(query, graph=graph):
+        async for ev in run_stream_async(query, config={"configurable": {"thread_id": str(uuid4())}, "recursion_limit": 4}, graph=graph):
             name = ev.get("event")
             if name == "tool_call":
                 print(f"[tool_call] {ev.get('tool_name')} -> {_pretty(ev.get('input'))}")

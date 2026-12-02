@@ -8,10 +8,18 @@ from __future__ import annotations
 
 import json
 import os
+import warnings
 from pathlib import Path
 from typing import Any
 
 from pydantic import BaseModel, Field, field_validator
+
+# openrouter SDK emits large "Pydantic serializer warnings" when serializing
+# reasoning_details (type mismatch on reasoning models). Benign noise; suppress
+# only that message so stderr stays readable. Other warnings remain visible.
+warnings.filterwarnings(
+    "ignore", message=r".*Pydantic serializer warnings.*", category=UserWarning
+)
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_CONFIG_PATH = REPO_ROOT / "config.json"

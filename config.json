@@ -2,12 +2,12 @@
   "providers": {
     "dev": {
       "provider": "openrouter",
-      "model": "meta-llama/llama-3.2-3b-instruct:free",
+      "model": "nvidia/nemotron-3.5-lightning:free",
       "api_key_env": "OPENROUTER_API_KEY"
     },
     "prod": {
       "provider": "openai",
-      "model": "qwen3.8-flash",
+      "model": "qwen3.8-flash-next-gyro-gyro-s",
       "base_url": "http://localhost:8080/v1",
       "api_key_env": "OPENAI_API_KEY"
     }
