@@ -1,0 +1,38 @@
+[project]
+name = "langflow-langgraph-rag-poc"
+version = "0.1.0"
+description = "LangGraph + MCP (gsd-qdrant) RAG PoC: agent tool loop, FastAPI SSE frontend, Strata/OpenRouter provider switch"
+requires-python = ">=3.12"
+dependencies = [
+    "langchain>=1.4.0",
+    "langchain[mcp]>=1.4.0",
+    "langgraph>=1.2.0",
+    "langgraph-checkpoint-sqlite>=2.0.0",
+    "langchain-openrouter>=0.1.0",
+    "langchain-openai>=0.4.0",
+    "pydantic>=2.7",
+    "fastapi>=0.115",
+    "jinja2>=3.1",
+    "httpx>=0.27",
+]
+
+[project.optional-dependencies]
+test = [
+    "pytest>=8.0",
+    "pytest-asyncio>=0.23",
+]
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+testpaths = ["tests"]
+markers = [
+    "live: real-runtime tests (Strata provider + gsd-qdrant MCP stdio). Opt-in via GSD_RUN_LIVE_TESTS=1; skipped by default so `pytest tests` stays green without external services.",
+]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src"]

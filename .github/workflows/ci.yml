@@ -1,0 +1,90 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+# ---------------------------------------------------------------------------
+# Two jobs:
+#   - `ci`    canonical deterministic suite. Always runs on push/PR. No secrets,
+#             no Docker, no network provider calls. Includes an OpenRouter :free
+#             catalog availability check as a health signal.
+#   - `live-smoke`  opt-in end-to-end proof. workflow_dispatch ONLY. Spins Docker
+#             Qdrant + gsd-qdrant-knowledge MCP server + the OpenRouter :free
+#             provider via GitHub Secrets, runs scripts/verify_sse.py.
+# ---------------------------------------------------------------------------
+
+jobs:
+  ci:
+    name: Canonical deterministic suite
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      # Health signal: the OpenRouter :free model must remain in the public
+      # catalog (no auth required). Fails explicitly if the model becomes paid,
+      # so the suite never silently runs against a non-free tier.
+      - name: OpenRouter :free model availability check
+        run: |
+          curl -s https://openrouter.ai/api/v1/models \
+            | python3 -c "import json,sys; data=json.load(sys.stdin); ids=[m['id'] for m in data.get('data',[])]; assert 'meta-llama/llama-3.2-3b-instruct:free' in ids, f'FAIL: OpenRouter :free model meta-llama/llama-3.2-3b-instruct:free not in catalog'"
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v6
+
+      - name: Sync main environment (LangGraph + FastAPI)
+        run: uv sync
+
+      - name: Sync LangFlow isolated environment (deterministic deps, no ui extra)
+        run: cd langflow && uv sync
+
+      # Canonical deterministic suite: fake models + stub auto_retrieve tool.
+      # Live-gated tests (test_*_live.py) skip via skipif, so this stays green.
+      - name: Run canonical pytest suite
+        run: uv run pytest tests
+
+      # LangFlow deterministic suite: citations + scope + graph-engine build.
+      # PYTHONPATH=.. lets the components import the main src package.
+      - name: Run LangFlow deterministic suite
+        run: cd langflow && PYTHONPATH=.. uv run pytest tests/test_citations.py tests/test_flow_graph.py
+
+  live-smoke:
+    name: Opt-in live smoke (workflow_dispatch)
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+
+    services:
+      qdrant:
+        image: qdrant/qdrant:latest
+        ports:
+          - 6333:6333
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      # Provides the `gsd-qdrant-mcp` stdio server on PATH (matches config.json mcp.command).
+      - name: Install gsd-qdrant-knowledge
+        run: npm install -g gsd-qdrant-knowledge@2.4.0
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v6
+
+      - name: Sync main environment
+        run: uv sync
+
+      # Secrets are consumed only as environment variables; GitHub Actions masks
+      # them automatically and they are never echoed or logged (R011).
+      - name: Run end-to-end SSE smoke
+        env:
+          MODEL_PROFILE: dev
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+          QDRANT_URL: http://localhost:6333
+        run: uv run python scripts/verify_sse.py

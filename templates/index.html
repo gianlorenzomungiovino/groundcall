@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>LangGraph RAG Demo</title>
+    <style>
+      :root { color-scheme: light dark; }
+      body { font-family: system-ui, sans-serif; max-width: 720px; margin: 2rem auto; padding: 0 1rem; }
+      h1 { font-size: 1.4rem; }
+      .row { display: flex; gap: .5rem; }
+      input[type=text] { flex: 1; padding: .6rem; }
+      button { padding: .6rem 1rem; }
+      #trace { margin-top: 1.5rem; }
+      .event { border-left: 3px solid #888; padding: .4rem .6rem; margin: .4rem 0; background: rgba(128,128,128,.08); }
+      .event .name { font-weight: 600; font-size: .8rem; text-transform: uppercase; letter-spacing: .05em; color: #666; }
+      .event pre { margin: .3rem 0; white-space: pre-wrap; word-break: break-word; font-size: .85rem; }
+      .event.final { border-color: #2e7d32; }
+      .event.error { border-color: #c62828; }
+      .muted { color: #888; font-size: .85rem; }
+    </style>
+  </head>
+  <body>
+    <h1>LangGraph + MCP retrieval demo</h1>
+    <p class="muted">Ask a question; the agent calls <code>auto_retrieve</code> and streams tool_call / observation / final_answer.</p>
+
+    <div class="row">
+      <input id="q" type="text" placeholder="e.g. How does the graph tool loop work?" />
+      <button id="send">Send</button>
+    </div>
+
+    <div id="trace"></div>
+
+    <script>
+      const traceEl = document.getElementById('trace');
+      const qEl = document.getElementById('q');
+      const sendBtn = document.getElementById('send');
+
+      function renderEvent(name, data) {
+        const box = document.createElement('div');
+        box.className = 'event ' + (name === 'final_answer' ? 'final' : name === 'error' ? 'error' : '');
+        const label = document.createElement('div');
+        label.className = 'name';
+        label.textContent = name;
+        const pre = document.createElement('pre');
+        pre.textContent = typeof data === 'string' ? data : JSON.stringify(data, null, 2);
+        box.appendChild(label);
+        box.appendChild(pre);
+        traceEl.appendChild(box);
+      }
+
+      // Parse SSE frames from a ReadableStream (EventSource only supports GET, so
+      // we POST to /chat and read the response body manually).
+      async function streamChat(text) {
+        traceEl.innerHTML = '';
+        sendBtn.disabled = true;
+        try {
+          const resp = await fetch('/chat', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ text }),
+          });
+          if (!resp.ok) {
+            renderEvent('error', { status: resp.status, message: await resp.text() });
+            return;
+          }
+          const reader = resp.body.getReader();
+          const decoder = new TextDecoder();
+          let buffer = '';
+          while (true) {
+            const { value, done } = await reader.read();
+            if (done) break;
+            buffer += decoder.decode(value, { stream: true });
+            // SSE frames are separated by blank lines.
+            let idx;
+            while ((idx = buffer.indexOf('\n\n')) >= 0) {
+              const frame = buffer.slice(0, idx);
+              buffer = buffer.slice(idx + 2);
+              let name = 'message';
+              let dataLines = [];
+              for (const line of frame.split('\n')) {
+                if (line.startsWith('event:')) name = line.slice(6).trim();
+                else if (line.startsWith('data:')) dataLines.push(line.slice(5).trim());
+              }
+              if (dataLines.length === 0) continue;
+              let data;
+              const raw = dataLines.join('\n');
+              try { data = JSON.parse(raw); } catch { data = raw; }
+              renderEvent(name, data);
+            }
+          }
+        } catch (err) {
+          renderEvent('error', { message: String(err) });
+        } finally {
+          sendBtn.disabled = false;
+        }
+      }
+
+      sendBtn.addEventListener('click', () => {
+        const text = qEl.value.trim();
+        if (text) streamChat(text);
+      });
+      qEl.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') { const text = qEl.value.trim(); if (text) streamChat(text); }
+      });
+    </script>
+  </body>
+</html>

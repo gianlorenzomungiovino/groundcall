@@ -1,0 +1,19 @@
+[project]
+name = "langflow-rag-poc"
+version = "0.1.0"
+description = "Isolated LangFlow environment for the CitationFormatter custom component (D007: lfx pins langchain~=1.3.0, kept separate from the agent env's langchain>=1.4)"
+requires-python = ">=3.10,<3.15"
+
+dependencies = [
+    "langflow-base==1.13.5",
+    "lfx",
+    "pydantic>=2.14",
+]
+
+[project.optional-dependencies]
+ui = [
+    "langflow",
+]
+test = [
+    "pytest>=8.0",
+]

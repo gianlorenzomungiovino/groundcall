@@ -1,0 +1,110 @@
+"""Configuration loading and provider resolution (no auto-switch — R010).
+
+The profile is selected explicitly: `resolve_model(profile)` or env MODEL_PROFILE
+(default "dev"). API keys are read from the environment only and never logged.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+from pathlib import Path
+from typing import Any
+
+from pydantic import BaseModel, Field, field_validator
+
+REPO_ROOT = Path(__file__).resolve().parent.parent
+DEFAULT_CONFIG_PATH = REPO_ROOT / "config.json"
+
+
+class ConfigError(ValueError):
+    """Raised when config.json is missing or malformed."""
+
+
+class ProviderConfig(BaseModel):
+    provider: str
+    model: str
+    base_url: str | None = None
+    api_key_env: str | None = None
+
+
+class MCPConfig(BaseModel):
+    command: str
+    args: list[str] = Field(default_factory=list)
+    env: dict[str, str] = Field(default_factory=dict)
+
+    @field_validator("env")
+    @classmethod
+    def _localhost_only(cls, env: dict[str, str]) -> dict[str, str]:
+        """MCP transport must stay localhost-only (security constraint)."""
+        for key, value in env.items():
+            if key.endswith("_URL"):
+                if not value.startswith(("http://localhost", "http://127.0.0.1", "https://localhost", "https://127.0.0.1")):
+                    raise ConfigError(f"{key} must point at localhost, got {value!r}")
+        return env
+
+
+class CheckpointConfig(BaseModel):
+    path: str
+
+
+class AppConfig(BaseModel):
+    providers: dict[str, ProviderConfig]
+    mcp: MCPConfig
+    checkpoint: CheckpointConfig
+
+
+def load_config(path: str | Path | None = None) -> AppConfig:
+    """Read and validate config.json. Raises ConfigError on missing/malformed."""
+    cfg_path = Path(path) if path is not None else DEFAULT_CONFIG_PATH
+    if not cfg_path.exists():
+        raise ConfigError(f"config file not found: {cfg_path}")
+    try:
+        raw: Any = json.loads(cfg_path.read_text(encoding="utf-8"))
+    except (json.JSONDecodeError, UnicodeDecodeError) as exc:
+        raise ConfigError(f"malformed config file {cfg_path}: {exc}") from exc
+    try:
+        return AppConfig.model_validate(raw)
+    except Exception as exc:  # pydantic.ValidationError
+        raise ConfigError(f"invalid config schema in {cfg_path}: {exc}") from exc
+
+
+def default_profile() -> str:
+    """Profile selection is explicit: env MODEL_PROFILE, default 'dev'. No auto-switch."""
+    return os.environ.get("MODEL_PROFILE", "dev")
+
+
+def resolve_model(profile: str | None = None, *, config: AppConfig | None = None):
+    """Return a LangChain ChatModel via init_chat_model for the given profile.
+
+    dev  -> openrouter :free model  (env OPENROUTER_API_KEY required)
+    prod -> openai-compatible Strata at base_url (env OPENAI_API_KEY; a dummy
+            value is used for localhost endpoints that don't authenticate).
+    """
+    cfg = config or load_config()
+    profile = profile or default_profile()
+    if profile not in cfg.providers:
+        raise ConfigError(
+            f"unknown model profile {profile!r}; configured: {sorted(cfg.providers)}"
+        )
+
+    prov = cfg.providers[profile]
+    api_key_env = prov.api_key_env or (
+        "OPENROUTER_API_KEY" if prov.provider == "openrouter" else "OPENAI_API_KEY"
+    )
+    api_key = os.environ.get(api_key_env)
+    if not api_key:
+        if prov.provider == "openrouter":
+            # Remote provider: fail loudly, never fall back to a fake key.
+            raise ConfigError(f"{api_key_env} is not set (required for provider {prov.provider!r})")
+        if prov.base_url and not prov.base_url.startswith(("http://localhost", "http://127.0.0.1")):
+            raise ConfigError(f"{api_key_env} is not set and {prov.base_url!r} is not localhost")
+        # Local Strata: dummy key is acceptable for an unauthenticated dev endpoint.
+        api_key = "strata-local"
+
+    from langchain.chat_models import init_chat_model
+
+    kwargs: dict[str, Any] = {"api_key": api_key}
+    if prov.base_url:
+        kwargs["base_url"] = prov.base_url
+    return init_chat_model(prov.model, model_provider=prov.provider, **kwargs)
