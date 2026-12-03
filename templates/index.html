@@ -79,10 +79,9 @@
           const lines = observationCitations(data);
           const shown = lines.slice(0, 3).map((l) =>
             l.length > 200 ? l.slice(0, 200) + '\u2026' : l
-          ).join('
-');
-          pre.textContent = shown + (lines.length > 3 ? `
-(+${lines.length - 3} more)` : '');
+          ).join('\n');
+          const more = lines.length > 3 ? `\n(+${lines.length - 3} more)` : '';
+          pre.textContent = shown + more;
           if (lines.length > 3) {
             const btn = document.createElement('button');
             btn.className = 'expand';
@@ -90,11 +89,7 @@
             let expanded = false;
             btn.addEventListener('click', () => {
               expanded = !expanded;
-              pre.textContent = expanded
-                ? lines.join('
-')
-                : shown + `
-(+${lines.length - 3} more)`;
+              pre.textContent = expanded ? lines.join('\n') : shown + more;
               btn.textContent = expanded ? 'collapse' : 'expand observation';
             });
             box.appendChild(btn);
