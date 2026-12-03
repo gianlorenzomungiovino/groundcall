@@ -459,3 +459,25 @@ async def run_stream_async(
             latest_state = data
 
     yield {"event": "final_answer", "text": _final_answer_text(latest_state)}
+
+
+async def get_graph() -> CompiledStateGraph:
+    """Factory for the LangGraph Agent Server / Studio (`langgraph dev`).
+
+    langgraph.json points `graphs` at `src/graph.py:get_graph`; Studio loads this
+    callable with no arguments. It resolves the model + MCP tools from config (honouring
+    MODEL_PROFILE) and returns a compiled graph, so Studio can run the same tool loop as
+    the /chat endpoint. The MCP stdio session lives for the returned graph's lifetime.
+    """
+    from src.config import load_config, resolve_model
+    from src.mcp_client import load_tools
+
+    cfg = load_config()
+    model = resolve_model(config=cfg)
+    async with load_tools() as tools:
+        return build_graph(
+            model,
+            tools,
+            checkpoint_path=cfg.checkpoint.path,
+            retrieval_rounds=cfg.retrieval.rounds,
+        )
