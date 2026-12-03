@@ -62,6 +62,16 @@ _MAX_RETRIEVAL_CITATIONS = 6
 _MAX_TOOL_RETRIES = 2
 _TRANSIENT_MARKERS = ("Connection closed", "ClosedResourceError")
 
+# Deterministic retrieval budget (R009/R010): reasoning models (e.g. gyro-s) over-
+# retrieve. After this many auto_retrieve rounds the graph stops tool-looping and
+# answers from the citations already accumulated — it never discards useful results,
+# it just prevents redundant re-queries and GraphRecursionError.
+_MAX_RETRIEVAL_ROUNDS = 3
+_ANSWER_NOW_DIRECTIVE = (
+    "You have already retrieved the knowledge base. Answer the user's question now, "
+    "grounded in the citations above. Do NOT call any tool in this turn."
+)
+
 
 def _compact_retrieval(content: Any) -> str | None:
     """Compact an auto_retrieve payload into a short citation list, or None if not retrieval."""
@@ -93,6 +103,16 @@ def _compress_messages(messages: list[Any]) -> list[Any]:
                 )
         out.append(msg)
     return out
+
+
+def _count_retrievals(messages: list[Any]) -> int:
+    """Number of successful auto_retrieve observations already in the state."""
+    return sum(
+        1
+        for msg in messages
+        if isinstance(msg, ToolMessage) and getattr(msg, "name", "") == "auto_retrieve"
+        and msg.status != "error"
+    )
 
 DEFAULT_CHECKPOINT_PATH = "state.db"
 DEFAULT_RECURSION_LIMIT = 12
@@ -238,9 +258,17 @@ async def _awrap_tool_call(request: Any, handler: Any) -> ToolMessage:
 
 
 def should_continue(state: MessagesState) -> str:
-    """Conditional edge: route to tool_node when the last message has tool calls."""
+    """Conditional edge: route to tool_node unless the retrieval budget is reached.
+
+    Once _MAX_RETRIEVAL_ROUNDS successful retrievals are in state, the graph stops
+    tool-looping even if the model still requests tools (the final llm_call turn is
+    instructed to answer from the accumulated citations). This makes termination
+    deterministic for over-retrieving models (gyro-s) and avoids GraphRecursionError.
+    """
     last: BaseMessage = state["messages"][-1]
     if isinstance(last, AIMessage) and last.tool_calls:
+        if _count_retrievals(state["messages"]) >= _MAX_RETRIEVAL_ROUNDS:
+            return END
         return "tool_node"
     return END
 
@@ -265,6 +293,8 @@ def build_graph(
             {"role": "system", "content": SYSTEM_PROMPT},
             *_compress_messages(state["messages"]),
         ]
+        if _count_retrievals(state["messages"]) >= _MAX_RETRIEVAL_ROUNDS:
+            messages.append({"role": "system", "content": _ANSWER_NOW_DIRECTIVE})
         response = bound_model.invoke(messages)
         return {"messages": [response]}
 
