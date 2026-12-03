@@ -49,3 +49,6 @@ state.db-wal
 coverage/
 .cache/
 tmp/
+
+# ── LangGraph dev-server runtime state ──
+.langgraph_api/
