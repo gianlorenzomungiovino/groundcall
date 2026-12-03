@@ -53,9 +53,9 @@ from src.retrieval import parse_auto_retrieve
 # over-retrieving reasoning models (gyro-s).
 _MAX_RETRIEVAL_ROUNDS = 4
 
-# Minimal retry for transient MCP stdio failures (Connection closed / anyio
-# ClosedResourceError). A single retry recovers without structural changes.
-_MAX_TOOL_RETRIES = 2
+# Retry transient MCP stdio failures (Connection closed / anyio ClosedResourceError).
+# 4 retries recover most intermittent closes within one turn (no extra llm_call/pefill).
+_MAX_TOOL_RETRIES = 4
 _TRANSIENT_MARKERS = ("Connection closed", "ClosedResourceError")
 
 _ANSWER_NOW_DIRECTIVE = (
