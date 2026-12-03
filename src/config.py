@@ -34,6 +34,41 @@ class ProviderConfig(BaseModel):
     model: str
     base_url: str | None = None
     api_key_env: str | None = None
+    # Thinking/reasoning effort for providers that support it (Strata openai
+    # supportsReasoningEffort). Accepts either a raw effort value
+    # (none/low/medium/high/xhigh) or an agent thinking level
+    # (off/minimal/low/medium/high/xhigh/max), mapped via _THINKING_LEVEL_MAP.
+    reasoning_effort: str | None = None
+
+
+# Mirrors ~/.gsd/agent/models.json thinkingLevelMap for the Strata models.
+_THINKING_LEVEL_MAP = {
+    "off": "none",
+    "minimal": "low",
+    "low": "low",
+    "medium": "medium",
+    "high": "xhigh",
+    "xhigh": "xhigh",
+    "max": "xhigh",
+}
+_RAW_EFFORTS = {"none", "low", "medium", "high", "xhigh"}
+
+
+def normalize_reasoning_effort(value: str) -> str:
+    """Map an agent thinking level to a Strata/OpenAI effort value.
+
+    Raw effort values (none/low/medium/high/xhigh) pass through unchanged; other
+    tokens are treated as agent thinking levels and mapped (unknown -> raise).
+    """
+    if value in _RAW_EFFORTS:
+        return value
+    mapped = _THINKING_LEVEL_MAP.get(value)
+    if mapped is None:
+        raise ConfigError(
+            f"invalid reasoning_effort {value!r}; expected raw efforts "
+            f"{sorted(_RAW_EFFORTS)} or thinking levels {sorted(_THINKING_LEVEL_MAP)}"
+        )
+    return mapped
 
 
 class MCPConfig(BaseModel):
@@ -115,4 +150,6 @@ def resolve_model(profile: str | None = None, *, config: AppConfig | None = None
     kwargs: dict[str, Any] = {"api_key": api_key}
     if prov.base_url:
         kwargs["base_url"] = prov.base_url
+    if prov.reasoning_effort:
+        kwargs["reasoning_effort"] = normalize_reasoning_effort(prov.reasoning_effort)
     return init_chat_model(prov.model, model_provider=prov.provider, **kwargs)

@@ -9,7 +9,8 @@
       "provider": "openai",
       "model": "qwen3.8-flash-next-gyro-gyro-s",
       "base_url": "http://localhost:8080/v1",
-      "api_key_env": "OPENAI_API_KEY"
+      "api_key_env": "OPENAI_API_KEY",
+      "reasoning_effort": "medium"
     }
   },
   "mcp": {
