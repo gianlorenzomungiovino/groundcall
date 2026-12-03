@@ -47,14 +47,10 @@ from langchain_core.tools import BaseTool
 
 from src.retrieval import parse_auto_retrieve
 
-# Token budget for retrieval observations fed back to the model. auto_retrieve
-# returns full hit content; replaying it every iteration (plus the retry) pushes
-# input past 100k tokens on reasoning models. We compress retrieval ToolMessages
-# to short citation snippets before invoking the model. Graph state / SSE keep the
-# raw payload (the frontend already formats citations), only the model-bound copy
-# is compacted.
-_SNIPPET_MAX_CHARS = 120
-_MAX_RETRIEVAL_CITATIONS = 6
+# Deterministic retrieval budget (config-driven via build_graph). Retrieval content
+# is fed to the model raw (gsd-qdrant-knowledge already caps chunk content), so the
+# agent no longer truncates observations itself. Rounds cap termination for
+# over-retrieving reasoning models (gyro-s).
 _MAX_RETRIEVAL_ROUNDS = 4
 
 # Minimal retry for transient MCP stdio failures (Connection closed / anyio
@@ -66,38 +62,6 @@ _ANSWER_NOW_DIRECTIVE = (
     "You have already retrieved the knowledge base. Answer the user's question now, "
     "grounded in the citations provided. Do NOT call any tool in this turn."
 )
-
-
-def _compact_retrieval(content: Any) -> str | None:
-    """Compact an auto_retrieve payload into a short citation list, or None if not retrieval."""
-    results = parse_auto_retrieve(content)
-    if not results:
-        return None
-    lines: list[str] = []
-    for r in results[:_MAX_RETRIEVAL_CITATIONS]:
-        snippet = " ".join((r.content or "").split())
-        if len(snippet) > _SNIPPET_MAX_CHARS:
-            snippet = snippet[:_SNIPPET_MAX_CHARS].rstrip() + "\u2026"
-        lines.append(f"[{r.project_id} | {r.score:.2f}] {r.source_path}: {snippet}")
-    if len(results) > _MAX_RETRIEVAL_CITATIONS:
-        lines.append(f"({len(results)} hits total; kept {len(lines)} most relevant)")
-    return "\n".join(lines)
-
-
-def _compress_messages(messages: list[Any]) -> list[Any]:
-    """Replace retrieval ToolMessage content with compact snippets (preserve tool_call_id/name)."""
-    out: list[Any] = []
-    for msg in messages:
-        if isinstance(msg, ToolMessage):
-            compact = _compact_retrieval(msg.content)
-            if compact is not None:
-                msg = ToolMessage(
-                    content=compact,
-                    tool_call_id=msg.tool_call_id,
-                    name=getattr(msg, "name", None),
-                )
-        out.append(msg)
-    return out
 
 
 def _count_retrievals(messages: list[Any]) -> int:
@@ -112,7 +76,7 @@ def _count_retrievals(messages: list[Any]) -> int:
         if isinstance(msg, ToolMessage)
         and getattr(msg, "name", "") == "auto_retrieve"
         and msg.status != "error"
-        and _compact_retrieval(msg.content)
+        and parse_auto_retrieve(msg.content)
     )
 
 
@@ -132,9 +96,9 @@ def _answer_turn_messages(state: MessagesState) -> list[Any]:
             and getattr(msg, "name", "") == "auto_retrieve"
             and msg.status != "error"
         ):
-            compact = _compact_retrieval(msg.content)
-            if compact:
-                citations.append(compact)
+            text = _message_text(msg.content)
+            if text:
+                citations.append(text)
     context = "\n\n".join(citations) if citations else "(no retrieved documents)"
     body = (
         f"Question: {question}\n\nRetrieved knowledge-base citations:\n{context}\n\n"
@@ -334,7 +298,7 @@ def build_graph(
             return {"messages": [response]}
         messages = [
             {"role": "system", "content": SYSTEM_PROMPT},
-            *_compress_messages(state["messages"]),
+            *state["messages"],
         ]
         response = bound_model.invoke(messages)
         return {"messages": [response]}

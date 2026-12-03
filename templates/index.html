@@ -18,6 +18,7 @@
       .event.final { border-color: #2e7d32; }
       .event.error { border-color: #c62828; }
       .muted { color: #888; font-size: .85rem; }
+      .expand { margin: .3rem 0; font-size: .8rem; padding: .3rem .6rem; background: rgba(128,128,128,.15); border: 1px solid #888; border-radius: 4px; cursor: pointer; }
     </style>
   </head>
   <body>
@@ -43,26 +44,26 @@
         return `${data.tool_name}${q ? ': ' + q : ''}`;
       }
 
-      function fmtObservation(data) {
-        if (data.error) return String(data.error);
+      // Build citation lines (full content); frontend collapses + offers expand.
+      function observationCitations(data) {
+        if (data.error) return [String(data.error)];
         const out = data.output;
         let parsed = out;
         if (typeof out === 'string') {
-          try { parsed = JSON.parse(out); } catch { return out; }
+          try { parsed = JSON.parse(out); } catch { return [out]; }
         }
         const results = parsed && (parsed.results || parsed);
         if (!Array.isArray(results)) {
-          return typeof out === 'string' ? out : JSON.stringify(out, null, 2);
+          return [typeof out === 'string' ? out : JSON.stringify(out, null, 2)];
         }
-        if (results.length === 0) return '(no matching documents)';
+        if (results.length === 0) return ['(no matching documents)'];
         return results.map((h) => {
           const proj = h.project_id || '';
           const score = typeof h.relevance_score === 'number' ? h.relevance_score.toFixed(2) : '';
           const src = h.source || '';
           const content = h.content || h.summary || '';
-          const snip = content.length > 200 ? content.slice(0, 200) + '\u2026' : content;
-          return `[${proj} | ${score}] ${src}: ${snip}`;
-        }).join('\n');
+          return `[${proj} | ${score}] ${src}: ${content}`;
+        });
       }
 
       function renderEvent(name, data) {
@@ -74,7 +75,31 @@
         const pre = document.createElement('pre');
         if (name === 'final_answer') pre.textContent = data.text || '';
         else if (name === 'tool_call') pre.textContent = fmtToolCall(data);
-        else if (name === 'observation') pre.textContent = fmtObservation(data);
+        else if (name === 'observation') {
+          const lines = observationCitations(data);
+          const shown = lines.slice(0, 3).map((l) =>
+            l.length > 200 ? l.slice(0, 200) + '\u2026' : l
+          ).join('
+');
+          pre.textContent = shown + (lines.length > 3 ? `
+(+${lines.length - 3} more)` : '');
+          if (lines.length > 3) {
+            const btn = document.createElement('button');
+            btn.className = 'expand';
+            btn.textContent = 'expand observation';
+            let expanded = false;
+            btn.addEventListener('click', () => {
+              expanded = !expanded;
+              pre.textContent = expanded
+                ? lines.join('
+')
+                : shown + `
+(+${lines.length - 3} more)`;
+              btn.textContent = expanded ? 'collapse' : 'expand observation';
+            });
+            box.appendChild(btn);
+          }
+        }
         else if (name === 'error') pre.textContent = data.message || JSON.stringify(data);
         else pre.textContent = typeof data === 'string' ? data : JSON.stringify(data, null, 2);
         box.appendChild(label);
