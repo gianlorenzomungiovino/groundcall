@@ -37,7 +37,6 @@ import asyncio
 import sqlite3
 from typing import Any, AsyncIterator, Iterator
 
-from langchain.agents.middleware import ToolErrorMiddleware
 from langchain_core.messages import AIMessage, AnyMessage, BaseMessage, ToolMessage
 from langgraph.checkpoint.sqlite import SqliteSaver
 from langgraph.graph import END, MessagesState, StateGraph
@@ -56,6 +55,12 @@ from src.retrieval import parse_auto_retrieve
 # is compacted.
 _SNIPPET_MAX_CHARS = 120
 _MAX_RETRIEVAL_CITATIONS = 6
+
+# Minimal retry for transient MCP stdio failures (D: 'Connection closed' / anyio
+# ClosedResourceError). The MCP stdio transport under uvicorn's event loop drops
+# the session intermittently; a single retry recovers without structural changes.
+_MAX_TOOL_RETRIES = 2
+_TRANSIENT_MARKERS = ("Connection closed", "ClosedResourceError")
 
 
 def _compact_retrieval(content: Any) -> str | None:
@@ -168,6 +173,70 @@ def _tool_error_handler(exc: Exception, request: Any) -> str:
     )
 
 
+def _is_transient(obj: Any) -> bool:
+    """True if an exception/result carries a transient MCP stdio close marker.
+
+    Checks the benign markers only; 'Connection closed' strings carry no secrets.
+    """
+    text = str(obj) if isinstance(obj, BaseException) else _message_text(obj)
+    return any(m in text for m in _TRANSIENT_MARKERS)
+
+
+def _wrap_tool_call(request: Any, handler: Any) -> ToolMessage:
+    """Sync tool-call wrapper: retry transient stdio closes, else error ToolMessage.
+
+    Replaces ToolErrorMiddleware: retries are driven here (not by the model), so
+    an intermittent 'Connection closed' recovers within one turn instead of
+    surfacing as an error observation. Non-transient outcomes pass through.
+    """
+    last_exc: Exception | None = None
+    for attempt in range(_MAX_TOOL_RETRIES + 1):
+        try:
+            result = handler(request)
+        except Exception as exc:  # noqa: BLE001 - converted below
+            last_exc = exc
+            if _is_transient(exc) and attempt < _MAX_TOOL_RETRIES:
+                continue
+            return ToolMessage(
+                content=_tool_error_handler(exc, request),
+                tool_call_id=request.tool_call.get("id", ""),
+                status="error",
+            )
+        if _is_transient(getattr(result, "content", result)) and attempt < _MAX_TOOL_RETRIES:
+            continue
+        return result
+    return ToolMessage(
+        content=_tool_error_handler(last_exc or RuntimeError("transient tool failure"), request),
+        tool_call_id=request.tool_call.get("id", ""),
+        status="error",
+    )
+
+
+async def _awrap_tool_call(request: Any, handler: Any) -> ToolMessage:
+    """Async tool-call wrapper mirroring `_wrap_tool_call` (retry transient closes)."""
+    last_exc: Exception | None = None
+    for attempt in range(_MAX_TOOL_RETRIES + 1):
+        try:
+            result = await handler(request)
+        except Exception as exc:  # noqa: BLE001 - converted below
+            last_exc = exc
+            if _is_transient(exc) and attempt < _MAX_TOOL_RETRIES:
+                continue
+            return ToolMessage(
+                content=_tool_error_handler(exc, request),
+                tool_call_id=request.tool_call.get("id", ""),
+                status="error",
+            )
+        if _is_transient(getattr(result, "content", result)) and attempt < _MAX_TOOL_RETRIES:
+            continue
+        return result
+    return ToolMessage(
+        content=_tool_error_handler(last_exc or RuntimeError("transient tool failure"), request),
+        tool_call_id=request.tool_call.get("id", ""),
+        status="error",
+    )
+
+
 def should_continue(state: MessagesState) -> str:
     """Conditional edge: route to tool_node when the last message has tool calls."""
     last: BaseMessage = state["messages"][-1]
@@ -188,7 +257,6 @@ def build_graph(
     compile time so `stream_events(version="v3")` emits `tools` events.
     """
     bound_model = model.bind_tools(tools)
-    error_middleware = ToolErrorMiddleware(on_error=_tool_error_handler)
 
     graph = StateGraph(MessagesState)
 
@@ -203,8 +271,8 @@ def build_graph(
     tool_node = ToolNode(
         tools,
         name="tool_node",
-        wrap_tool_call=error_middleware.wrap_tool_call,
-        awrap_tool_call=error_middleware.awrap_tool_call,
+        wrap_tool_call=_wrap_tool_call,
+        awrap_tool_call=_awrap_tool_call,
     )
 
     graph.add_node("llm_call", llm_call)
