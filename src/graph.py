@@ -106,13 +106,50 @@ def _compress_messages(messages: list[Any]) -> list[Any]:
 
 
 def _count_retrievals(messages: list[Any]) -> int:
-    """Number of successful auto_retrieve observations already in the state."""
+    """Number of successful, parseable auto_retrieve observations already in state.
+
+    Transient 'Connection closed' observations (which parse to nothing) are not
+    counted, so the budget reflects real retrievals, not transport failures.
+    """
     return sum(
         1
         for msg in messages
-        if isinstance(msg, ToolMessage) and getattr(msg, "name", "") == "auto_retrieve"
+        if isinstance(msg, ToolMessage)
+        and getattr(msg, "name", "") == "auto_retrieve"
         and msg.status != "error"
+        and _compact_retrieval(msg.content)
     )
+
+
+def _answer_turn_messages(state: MessagesState) -> list[Any]:
+    """Build a tool-free answer turn: user question + retrieved citations as text.
+
+    Strata/ChatOpenAI mishandles tool_choice='none' (empty response), so the final
+    answer is produced by an unbound model over a text digest of the accumulated
+    citations — gyro returns plain text and cannot emit tool_calls without tools.
+    """
+    user = next((m for m in state["messages"] if getattr(m, "type", "") == "human"), None)
+    question = _message_text(user.content) if user else "Answer the user's request."
+    citations: list[str] = []
+    for msg in state["messages"]:
+        if (
+            isinstance(msg, ToolMessage)
+            and getattr(msg, "name", "") == "auto_retrieve"
+            and msg.status != "error"
+        ):
+            compact = _compact_retrieval(msg.content)
+            if compact:
+                citations.append(compact)
+    context = "\n\n".join(citations) if citations else "(no retrieved documents)"
+    body = (
+        f"Question: {question}\n\nRetrieved knowledge-base citations:\n{context}\n\n"
+        "Answer grounded in these citations; cite source paths."
+    )
+    return [
+        {"role": "system", "content": SYSTEM_PROMPT},
+        {"role": "system", "content": _ANSWER_NOW_DIRECTIVE},
+        {"role": "user", "content": body},
+    ]
 
 DEFAULT_CHECKPOINT_PATH = "state.db"
 DEFAULT_RECURSION_LIMIT = 12
@@ -285,16 +322,20 @@ def build_graph(
     compile time so `stream_events(version="v3")` emits `tools` events.
     """
     bound_model = model.bind_tools(tools)
+    plain_model = model  # unbound: used for the final answer once the budget is reached
 
     graph = StateGraph(MessagesState)
 
     def llm_call(state: MessagesState) -> dict[str, list[BaseMessage]]:
+        if _count_retrievals(state["messages"]) >= _MAX_RETRIEVAL_ROUNDS:
+            # Budget reached: answer from accumulated citations via an unbound model
+            # (tool_choice='none' is unreliable on Strata; no tools => no tool_calls).
+            response = plain_model.invoke(_answer_turn_messages(state))
+            return {"messages": [response]}
         messages = [
             {"role": "system", "content": SYSTEM_PROMPT},
             *_compress_messages(state["messages"]),
         ]
-        if _count_retrievals(state["messages"]) >= _MAX_RETRIEVAL_ROUNDS:
-            messages.append({"role": "system", "content": _ANSWER_NOW_DIRECTIVE})
         response = bound_model.invoke(messages)
         return {"messages": [response]}
 
