@@ -10,7 +10,7 @@
       "model": "qwen3.8-flash-next-gyro-gyro-s",
       "base_url": "http://localhost:8080/v1",
       "api_key_env": "OPENAI_API_KEY",
-      "reasoning_effort": "medium"
+      "reasoning_effort": "low"
     }
   },
   "mcp": {
@@ -23,5 +23,9 @@
   },
   "checkpoint": {
     "path": "state.db"
+  },
+  "retrieval": {
+    "rounds": 4,
+    "citations": 6
   }
 }

@@ -55,21 +55,16 @@ from src.retrieval import parse_auto_retrieve
 # is compacted.
 _SNIPPET_MAX_CHARS = 120
 _MAX_RETRIEVAL_CITATIONS = 6
+_MAX_RETRIEVAL_ROUNDS = 4
 
-# Minimal retry for transient MCP stdio failures (D: 'Connection closed' / anyio
-# ClosedResourceError). The MCP stdio transport under uvicorn's event loop drops
-# the session intermittently; a single retry recovers without structural changes.
+# Minimal retry for transient MCP stdio failures (Connection closed / anyio
+# ClosedResourceError). A single retry recovers without structural changes.
 _MAX_TOOL_RETRIES = 2
 _TRANSIENT_MARKERS = ("Connection closed", "ClosedResourceError")
 
-# Deterministic retrieval budget (R009/R010): reasoning models (e.g. gyro-s) over-
-# retrieve. After this many auto_retrieve rounds the graph stops tool-looping and
-# answers from the citations already accumulated — it never discards useful results,
-# it just prevents redundant re-queries and GraphRecursionError.
-_MAX_RETRIEVAL_ROUNDS = 3
 _ANSWER_NOW_DIRECTIVE = (
     "You have already retrieved the knowledge base. Answer the user's question now, "
-    "grounded in the citations above. Do NOT call any tool in this turn."
+    "grounded in the citations provided. Do NOT call any tool in this turn."
 )
 
 
@@ -314,12 +309,17 @@ def build_graph(
     model: Any,
     tools: list[BaseTool],
     checkpoint_path: str | None = DEFAULT_CHECKPOINT_PATH,
+    retrieval_rounds: int = _MAX_RETRIEVAL_ROUNDS,
 ) -> CompiledStateGraph:
     """Compile the tool-loop StateGraph with a SqliteSaver checkpointer.
 
     The sqlite connection is opened with `check_same_thread=False` because async
     runs execute nodes on worker threads. `ToolCallTransformer` is registered at
     compile time so `stream_events(version="v3")` emits `tools` events.
+
+    `retrieval_rounds` (config-driven) caps how many parseable auto_retrieve
+    observations are accepted before the graph answers from accumulated citations,
+    making termination deterministic for over-retrieving models (gyro-s).
     """
     bound_model = model.bind_tools(tools)
     plain_model = model  # unbound: used for the final answer once the budget is reached
@@ -327,7 +327,7 @@ def build_graph(
     graph = StateGraph(MessagesState)
 
     def llm_call(state: MessagesState) -> dict[str, list[BaseMessage]]:
-        if _count_retrievals(state["messages"]) >= _MAX_RETRIEVAL_ROUNDS:
+        if _count_retrievals(state["messages"]) >= retrieval_rounds:
             # Budget reached: answer from accumulated citations via an unbound model
             # (tool_choice='none' is unreliable on Strata; no tools => no tool_calls).
             response = plain_model.invoke(_answer_turn_messages(state))
@@ -339,6 +339,15 @@ def build_graph(
         response = bound_model.invoke(messages)
         return {"messages": [response]}
 
+    def _route(state: MessagesState) -> str:
+        """Route to tool_node unless the retrieval budget (closure) is reached."""
+        last: BaseMessage = state["messages"][-1]
+        if isinstance(last, AIMessage) and last.tool_calls:
+            if _count_retrievals(state["messages"]) >= retrieval_rounds:
+                return END
+            return "tool_node"
+        return END
+
     tool_node = ToolNode(
         tools,
         name="tool_node",
@@ -349,7 +358,7 @@ def build_graph(
     graph.add_node("llm_call", llm_call)
     graph.add_node("tool_node", tool_node)
     graph.set_entry_point("llm_call")
-    graph.add_conditional_edges("llm_call", should_continue, {"tool_node": "tool_node", END: END})
+    graph.add_conditional_edges("llm_call", _route, {"tool_node": "tool_node", END: END})
     graph.add_edge("tool_node", "llm_call")
 
     conn = sqlite3.connect(checkpoint_path, check_same_thread=False)

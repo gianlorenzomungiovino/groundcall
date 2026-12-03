@@ -91,10 +91,21 @@ class CheckpointConfig(BaseModel):
     path: str
 
 
+class RetrievalConfig(BaseModel):
+    """Agent retrieval budget: rounds of auto_retrieve and citations per round.
+
+    Configurable so over-retrieving reasoning models (gyro-s) can be tuned per
+    profile without code edits. Defaults balance accuracy vs token cost.
+    """
+    rounds: int = 4
+    citations: int = 6
+
+
 class AppConfig(BaseModel):
     providers: dict[str, ProviderConfig]
     mcp: MCPConfig
     checkpoint: CheckpointConfig
+    retrieval: RetrievalConfig = Field(default_factory=RetrievalConfig)
 
 
 def load_config(path: str | Path | None = None) -> AppConfig:

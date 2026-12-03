@@ -71,21 +71,20 @@ async def _stream_chat(graph, text: str, thread_id: str) -> AsyncIterator[Server
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    """Resolve provider + open MCP tools once, compile and hold the graph.
+    """Resolve provider + config once; the MCP session is opened per request.
 
-    Tools are discovered via ``load_tools`` (stdio subprocess is short-lived;
-    adapted BaseTools reconnect per call). Provider resolution and MCP loading
-    are fail-loud here: a broken provider/config prevents startup rather than
-    producing a graph that fails on first request.
+    The MCP stdio session is anyio-scoped to the task that entered it. uvicorn runs
+    the lifespan in its own task and request handlers in a separate task, so a
+    session opened here would be used cross-task and fail closed ('Connection
+    closed'). Provider resolution stays fail-loud at startup; the session is opened
+    inside the request task in ``chat``.
     """
     cfg = load_config()
-    model = resolve_model(config=cfg)
-    async with load_tools() as tools:
-        app.state.tools = tools
-        app.state.graph = build_graph(model, tools, checkpoint_path=cfg.checkpoint.path)
-        yield
-    app.state.graph = None
-    app.state.tools = []
+    app.state.cfg = cfg
+    app.state.model = resolve_model(config=cfg)
+    yield
+    app.state.model = None
+    app.state.cfg = None
 
 
 app = FastAPI(lifespan=lifespan)
@@ -105,15 +104,23 @@ async def chat(request: Request, body: ChatRequest) -> AsyncIterator[ServerSentE
     NOT return an ``EventSourceResponse``). Invalid body input is rejected by
     request validation (422) before this generator ever runs.
     """
-    graph = request.app.state.graph
-    if graph is None:
-        # Graph not ready (lifespan failed) -> a clean terminal error frame.
+    if app.state.model is None:
+        # Lifespan failed (bad provider/config): clean terminal error frame.
         yield ServerSentEvent(event="error", data={"error": "graph_not_available"})
         return
-    # Unique thread per request: a fixed thread_id would accumulate history in
-    # state.db across conversations, ballooning input tokens on reasoning models.
-    async for frame in _stream_chat(graph, body.text, thread_id=str(uuid4())):
-        yield frame
+    # Open the MCP session inside this request task (anyio-scoped here), closed
+    # when the stream ends, so retrieval runs against a live session rather than a
+    # cross-task one that fails closed.
+    async with load_tools() as tools:
+        graph = build_graph(
+            app.state.model,
+            tools,
+            checkpoint_path=app.state.cfg.checkpoint.path,
+            retrieval_rounds=app.state.cfg.retrieval.rounds,
+        )
+        # Unique thread per request avoids accumulating history across requests.
+        async for frame in _stream_chat(graph, body.text, thread_id=str(uuid4())):
+            yield frame
 
 
 @app.exception_handler(RequestValidationError)
