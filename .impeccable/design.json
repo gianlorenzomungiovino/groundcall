@@ -1,0 +1,135 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-04T00:00:00Z",
+  "title": "Design System: LangFlow Studio",
+  "extensions": {
+    "colorMeta": {
+      "indigo-accent": { "role": "primary", "displayName": "Indigo Accent", "canonical": "#2b5b92", "tonalRamp": ["#1c3c62", "#23486f", "#2b5b92", "#356a9f", "#4579a8", "#5a8bbb", "#7fa6d6", "#a6c2e0" ] },
+      "paper": { "role": "neutral", "displayName": "Paper", "canonical": "#f4f6f8", "tonalRamp": ["#b9c3cd", "#cbd4df", "#dde3ea", "#eaeef2", "#f0f3f6", "#f4f6f8", "#fafbfc", "#ffffff" ] },
+      "ink": { "role": "neutral", "displayName": "Ink", "canonical": "#1a1d22", "tonalRamp": ["#000000", "#101318", "#1a1d22", "#262b31", "#333941", "#46505a", "#5b6771", "#74808b" ] },
+      "surface-1": { "role": "neutral", "displayName": "Surface 1", "canonical": "#eaeef2", "tonalRamp": ["#b9c3cd", "#c8d0da", "#d6dde5", "#eaeef2", "#f0f3f6", "#f4f6f8", "#f8fafb", "#ffffff" ] },
+      "surface-2": { "role": "neutral", "displayName": "Surface 2", "canonical": "#dde3ea", "tonalRamp": ["#b9c3cd", "#c2cbd6", "#cbd4df", "#dde3ea", "#e6ecf1", "#eaeef2", "#f1f4f7", "#f4f6f8" ] },
+      "line": { "role": "neutral", "displayName": "Line", "canonical": "#d5dde4", "tonalRamp": ["#9fb0c2", "#aebcc8", "#bcc6d1", "#d5dde4", "#dee5eb", "#e6ecf1", "#eef2f6", "#f4f6f8" ] },
+      "rail": { "role": "shell", "displayName": "Rail", "canonical": "#28313d", "tonalRamp": ["#12181f", "#1b222b", "#28313d", "#333d4a", "#3f4a59", "#566270", "#7f8c9a", "#9fb0c2" ] },
+      "danger": { "role": "semantic", "displayName": "Danger", "canonical": "#b3261e", "tonalRamp": ["#651310", "#841814", "#9c1f19", "#b3261e", "#c6453d", "#d36761", "#e08b86", "#eeb2ae" ] },
+      "live": { "role": "semantic", "displayName": "Live", "canonical": "#2f7d4f", "tonalRamp": ["#183c27", "#225536", "#2f7d4f", "#3d9160", "#4f9f70", "#63b083", "#7fc198", "#a2d0b3" ] },
+      "idle": { "role": "semantic", "displayName": "Idle", "canonical": "#8a8781", "tonalRamp": ["#4f4c46", "#5f5c55", "#6f6b64", "#8a8781", "#9b9892", "#adaba6", "#c2c0bb", "#d6d4d0" ] }
+    },
+    "typographyMeta": {
+      "headline": { "displayName": "Headline", "purpose": "Brand/app title; Sora (modern geometric sans display). Markdown headings use Literata (document serif)." },
+      "body": { "displayName": "Body", "purpose": "Agent prose and chat; Source Sans 3; measure ~65-75ch." },
+      "label": { "displayName": "Label", "purpose": "Role tags, rail labels, status; uppercase caption." },
+      "mono": { "displayName": "Mono", "purpose": "Data, code, source paths, tabular scores, raw trace; never a costume." }
+    },
+    "motion": [
+      { "name": "state-border", "value": "border-color 120ms ease-out", "purpose": "Ghost/send hover/focus shift hairline toward indigo; no shadow lift." },
+      { "name": "caret-rotate", "value": "transform 140ms ease-out", "purpose": "Tool toggle caret rotates on expand." },
+      { "name": "disabled-opacity", "value": "opacity 120ms ease-out", "purpose": "Send disabled while idle/empty; Stop replaces Send while streaming." }
+    ],
+    "breakpoints": [
+      { "name": "sm", "value": "640px" },
+      { "name": "md", "value": "860px" }
+    ]
+  },
+  "components": [
+    {
+      "name": "Header Brand",
+      "kind": "header",
+      "refersTo": "header-brand",
+      "description": "Inked slate header: serif title, brand mark (bright indigo), trace-console caption.",
+      "html": "<header class=\"ds-header\"><span class=\"ds-mark\"></span><h1>LangFlow Studio</h1><span class=\"ds-sub\">trace console</span></header>",
+      "css": ".ds-header { display:flex; align-items:center; gap:10px; background:#28313d; color:#e9eef4; padding:14px 20px; } .ds-header h1 { font:600 19px/1.15 'Sora', sans-serif; margin:0; } .ds-mark { width:10px; height:10px; border-radius:2px; background:#7fa6d6; } .ds-sub { font:400 12px 'Source Sans 3', sans-serif; letter-spacing:0.04em; text-transform:uppercase; color:#9fb0c2; }"
+    },
+    {
+      "name": "Ghost Button (New chat)",
+      "kind": "button",
+      "refersTo": "button-ghost",
+      "description": "On the inked header; transparent fill, porcelain text, hairline; focus uses bright indigo.",
+      "html": "<button class=\"ds-btn-ghost\">New chat</button>",
+      "css": ".ds-btn-ghost { background:transparent; color:#e9eef4; border:1px solid #9fb0c2; border-radius:6px; padding:6px 12px; font:400 13px 'Source Sans 3', sans-serif; cursor:pointer; transition:border-color 120ms ease-out; } .ds-btn-ghost:hover { border-color:#7fa6d6; } .ds-btn-ghost:focus-visible { outline:2px solid #7fa6d6; outline-offset:2px; }"
+    },
+    {
+      "name": "Send Button",
+      "kind": "button",
+      "refersTo": "button-send",
+      "description": "Composer send; disabled drops opacity; hover tints to accent-tint.",
+      "html": "<button class=\"ds-btn-send\">Send</button>",
+      "css": ".ds-btn-send { background:#f4f6f8; color:#1a1d22; border:1px solid #d5dde4; border-radius:8px; padding:10px 14px; font:400 13px 'Source Sans 3', sans-serif; cursor:pointer; transition:border-color 120ms ease-out, background-color 120ms ease-out; } .ds-btn-send:hover:not(:disabled) { border-color:#2b5b92; background:#dfe8f2; } .ds-btn-send:focus-visible { outline:2px solid #2b5b92; outline-offset:2px; } .ds-btn-send:disabled { opacity:0.55; cursor:default; }"
+    },
+    {
+      "name": "Stop Button",
+      "kind": "button",
+      "refersTo": "button-stop",
+      "description": "Streaming only; danger outline/text; aborts the in-flight stream.",
+      "html": "<button class=\"ds-btn-stop\">Stop</button>",
+      "css": ".ds-btn-stop { background:#f4f6f8; color:#b3261e; border:1px solid #b3261e; border-radius:8px; padding:10px 14px; font:400 13px 'Source Sans 3', sans-serif; cursor:pointer; } .ds-btn-stop:hover { background:rgba(179,38,30,0.08); } .ds-btn-stop:focus-visible { outline:2px solid #b3261e; outline-offset:2px; }"
+    },
+    {
+      "name": "Composer Field",
+      "kind": "input",
+      "refersTo": "field-composer",
+      "description": "Text input; focus uses a visible ring; disabled while streaming.",
+      "html": "<input class=\"ds-field-composer\" placeholder=\"Ask the agent\u2026\" />",
+      "css": ".ds-field-composer { width:100%; box-sizing:border-box; background:#f4f6f8; color:#1a1d22; border:1px solid #d5dde4; border-radius:8px; padding:10px 12px; font:400 14px 'Source Sans 3', sans-serif; } .ds-field-composer:focus-visible { outline:2px solid #2b5b92; outline-offset:2px; } .ds-field-composer::placeholder { color:#46505a; } .ds-field-composer:disabled { background:#dde3ea; color:#46505a; }"
+    },
+    {
+      "name": "User Chip",
+      "kind": "chip",
+      "refersTo": "chip-user",
+      "description": "Quiet token for user input; surface-2 fill, full width (shares the transcript column), no side stripe.",
+      "html": "<div class=\"ds-chip-user\">How does the graph tool loop work?</div>",
+      "css": ".ds-chip-user { background:#dde3ea; color:#1a1d22; border:1px solid #d5dde4; border-radius:8px; padding:10px 14px; font:400 13px 'Source Sans 3', sans-serif; white-space:pre-wrap; word-break:break-word; }"
+    },
+    {
+      "name": "Tool Box",
+      "kind": "card",
+      "refersTo": "tool-box",
+      "description": "Collapsible trace payload; one tonal layer, hairline, no shadow; SVG caret; error uses outline + hatch (structure, not stripe).",
+      "html": "<div class=\"ds-tool-box\"><button class=\"ds-tool-toggle\">tool_call \u00b7 auto_retrieve <svg class=\"ds-caret\" width=\"12\" height=\"12\" viewBox=\"0 0 12 12\"><path d=\"M2 3 L6 7 L10 3\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.5\"/></svg></button></div>",
+      "css": ".ds-tool-box { border:1px solid #d5dde4; border-radius:8px; background:#eaeef2; overflow:hidden; } .ds-tool-toggle { display:flex; justify-content:space-between; align-items:center; width:100%; background:none; border:none; color:#1a1d22; padding:8px 14px; font:600 12px 'JetBrains Mono', monospace; cursor:pointer; } .ds-tool-toggle:hover { background:#dde3ea; } .ds-tool-toggle:focus-visible { outline:2px solid #2b5b92; outline-offset:-2px; } .ds-caret { color:#46505a; transition:transform 140ms ease-out; } .ds-caret.is-open { transform:rotate(180deg); } .ds-tool-box.is-error { border-color:#b3261e; background-image:repeating-linear-gradient(45deg, transparent, transparent 6px, rgba(179,38,30,0.06) 6px, rgba(179,38,30,0.06) 12px); } .ds-tool-box.is-error .ds-tool-toggle { color:#b3261e; }"
+    },
+    {
+      "name": "Grounding Magnitude Ramp",
+      "kind": "signature",
+      "refersTo": "cite-preview",
+      "description": "The signature move: dot diameter proportional to relevance, tabular-mono score in accent, mono source path, snippet. Grounded observations auto-expand.",
+      "html": "<ul class=\"ds-cite\"><li><span class=\"ds-dot\" style=\"width:13px;height:13px\"></span><span class=\"ds-proj\">LangFlow-LangGraph-Demo</span><span class=\"ds-score\">0.930</span><span class=\"ds-path\">src/graph.py</span></li></ul>",
+      "css": ".ds-cite { list-style:none; margin:0; padding:10px 14px; display:flex; flex-direction:column; gap:7px; } .ds-dot { border-radius:50%; background:#2b5b92; } .ds-proj { font:600 13px 'Source Sans 3', sans-serif; color:#1a1d22; } .ds-score { font:400 12px 'JetBrains Mono', monospace; font-variant-numeric:tabular-nums; color:#2b5b92; } .ds-path { font:400 12px 'JetBrains Mono', monospace; color:#46505a; }"
+    }
+  ],
+  "narrative": {
+    "northStar": "The Reference Desk",
+    "overview": "The console is a reference desk: an inked slate shell names identity and run state, a cool paper field holds the trace as the work area, and an anchored composer submits the next run. The visitor's success is reading a run and judging its grounding seconds later. The world contributes only type, palette, density, and one signature move (the grounding magnitude ramp); navigation and controls stay standard web components. Density is quiet and engineer-legible; one authored indigo accent does real work. Portfolio credibility comes from precision and restraint, never decoration.",
+    "keyCharacteristics": [
+      "Cool tinted neutral zones (never a cream reflex); hairline borders; no drop shadows.",
+      "An inked slate rail/header carrying identity + run status.",
+      "One authored indigo accent (deep on paper, bright on the shell) used only where it carries state.",
+      "Serif display voice for the title/headings; sans for prose; mono strictly for data.",
+      "Grounding magnitude ramp as the signature move.",
+      "Failed state via outline + hatch (structure), not colored side-stripes."
+    ],
+    "rules": [
+      { "name": "The Indigo Rarity Rule", "body": "Indigo appears on \u226410% of any screen \u2014 focus, active, links, selection, and the ramp only. A filled indigo surface or heading is never correct.", "section": "colors" },
+      { "name": "The One Red Rule", "body": "Danger marks a broken/interrupted step. Nothing else wears red.", "section": "colors" },
+      { "name": "The State-by-Structure Rule", "body": "Failed states read via outline + hatch and the label, not a colored stripe above 1px.", "section": "colors" },
+      { "name": "The Mono-For-Data Rule", "body": "Monospace is used only for real data, code, or measurement. Never a costume.", "section": "typography" },
+      { "name": "The Flat-By-Default Rule", "body": "Surfaces are flat at rest; depth comes from cool tone and hairlines.", "section": "elevation" }
+    ],
+    "dos": [
+      "Do convey depth with cool zone layers and 1px hairlines; keep surfaces flat at rest.",
+      "Do reserve indigo for focus, active, links, selection, and the magnitude ramp.",
+      "Do use mono for data/code/raw payloads; sans for prose; serif for the title and headings.",
+      "Do keep contrast \u22654.5:1 for body and secondary text.",
+      "Do render every trace frame faithfully; never drop or fabricate run data.",
+      "Do theme browser surfaces (selection, caret, focus ring, scrollbars, tabular numerals) from the palette."
+    ],
+    "donts": [
+      "Do not use colored left/right borders above 1px on messages, chips, callouts, or tool boxes.",
+      "Do not use drop shadows or colored zero-blur halos.",
+      "Do not reach for monospace as a technical costume; only real data earns mono.",
+      "Do not use emoji or unicode glyphs as icons.",
+      "Do not add a kicker/eyebrow above the headline, or gradient text.",
+      "Do not invent testimonials, benchmarks, or deploy claims."
+    ]
+  }
+}

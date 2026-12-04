@@ -9,7 +9,7 @@
  * POST /reset succeeds — a failed reset leaves the transcript intact.
  */
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { resetThread, streamChat, type SseFrame } from '../lib/sse';
 
 /** Mirrors config.json thread.thread_id — the fixed config thread (M002). */
@@ -46,6 +46,8 @@ export interface ChatState {
   resetStatus: string;
   submit: () => Promise<void>;
   newChat: () => Promise<void>;
+  /** Stop the in-flight stream; frames already received stay in the transcript. */
+  abort: () => void;
 }
 
 export function useChat(threadId: string = DEFAULT_THREAD_ID): ChatState {
@@ -53,6 +55,7 @@ export function useChat(threadId: string = DEFAULT_THREAD_ID): ChatState {
   const [input, setInput] = useState('');
   const [busy, setBusy] = useState(false);
   const [resetStatus, setResetStatus] = useState('');
+  const controllerRef = useRef<AbortController | null>(null);
 
   // Persist after every transcript change so reload restores the thread.
   useEffect(() => {
@@ -125,14 +128,22 @@ export function useChat(threadId: string = DEFAULT_THREAD_ID): ChatState {
     setItems((prev) => [...prev, { kind: 'human', text }]);
     setInput('');
     setBusy(true);
+    const controller = new AbortController();
+    controllerRef.current = controller;
     try {
-      await streamChat(text, onFrame);
+      await streamChat(text, onFrame, controller.signal);
     } finally {
-      // streamChat converts transport failures to terminal error frames, so
-      // this finally only re-enables the composer; the error stays visible.
+      // streamChat converts transport failures and user aborts to terminal
+      // error frames, so this finally only re-enables the composer; the
+      // interrupted/error frame stays visible (R008 never-drop).
       setBusy(false);
+      controllerRef.current = null;
     }
   }, [input, busy, onFrame]);
+
+  const abort = useCallback(() => {
+    controllerRef.current?.abort();
+  }, []);
 
   const newChat = useCallback(async () => {
     const result = await resetThread();
@@ -147,5 +158,5 @@ export function useChat(threadId: string = DEFAULT_THREAD_ID): ChatState {
     }
   }, [threadId]);
 
-  return { items, input, setInput, busy, resetStatus, submit, newChat };
+  return { items, input, setInput, busy, resetStatus, submit, newChat, abort };
 }

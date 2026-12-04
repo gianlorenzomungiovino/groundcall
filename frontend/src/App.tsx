@@ -1,21 +1,36 @@
 import ChatMessage from './components/ChatMessage';
 import ToolCallBox from './components/ToolCallBox';
-import { useChat } from './hooks/useChat';
+import { DEFAULT_THREAD_ID, useChat } from './hooks/useChat';
 
 /**
- * LangSmith Studio-grade SPA assembled by T02: transcript list, bottom input
- * (Studio layout), New chat button wired to POST /reset. Transcript state +
- * thread persistence lives in useChat; message/debug rendering in
- * ChatMessage / ToolCallBox. Unknown frames still surface as boxes — the wire
- * never drops information silently (R008).
+ * LangFlow Studio — Reference Desk console (redesign world). Shell first: an
+ * inked header (identity + thread + reset), a run-status rail spanning the full
+ * height on the left, and the transcript + anchored composer in the right work
+ * column — so the composer stops before the rail instead of crossing under it.
+ * The wire is unchanged: SSE frames (tool_call / observation / final_answer /
+ * error) render faithfully and unknown frames still surface as boxes (R008).
+ * Streaming exposes Stop; abort leaves frames already received in the transcript.
  */
 export default function App() {
-  const { items, input, setInput, busy, resetStatus, submit, newChat } = useChat();
+  const { items, input, setInput, busy, resetStatus, submit, newChat, abort } = useChat();
+
+  const turns = items.filter((i) => i.kind === 'human').length;
+  const events = items.filter((i) => i.kind === 'tool' || i.kind === 'error').length;
+  const last = items[items.length - 1];
+  const status = busy
+    ? 'streaming'
+    : last?.kind === 'error' && /interrupted/i.test(last.text)
+      ? 'interrupted'
+      : 'idle';
 
   return (
     <div className="app">
       <header className="app-header">
-        <h1>LangFlow Studio</h1>
+        <div className="brand">
+          <span className="brand-mark" aria-hidden="true" />
+          <h1>LangFlow Studio</h1>
+          <span className="brand-sub">trace console</span>
+        </div>
         <div className="header-actions">
           {resetStatus ? (
             <span className="reset-status" data-testid="reset-status">
@@ -33,10 +48,34 @@ export default function App() {
         </div>
       </header>
 
-      <main className="transcript" data-testid="transcript" aria-live="polite">
+      <aside className="rail" aria-label="Run status">
+        <div className="rail-block">
+          <div className="rail-label">Run</div>
+          <div className={`status-pill status-${status}`} data-testid="run-status" role="status">
+            <span className="status-dot" aria-hidden="true" />
+            {status}
+          </div>
+        </div>
+        <div className="rail-block">
+          <div className="rail-label">Thread</div>
+          <div className="rail-thread">{DEFAULT_THREAD_ID}</div>
+        </div>
+        <div className="rail-block">
+          <div className="rail-label">Ledger</div>
+          <div className="rail-counts">
+            <span className="rail-count">{turns}</span> turns
+            <span className="rail-sep">·</span>
+            <span className="rail-count">{events}</span> events
+          </div>
+        </div>
+      </aside>
+
+      <main className="transcript" data-testid="transcript" role="log" aria-live="polite">
         {items.length === 0 ? (
           <p className="muted">
-            Ask the agent; the trace streams tool_call / observation / final_answer.
+            Ask the agent — the run streams <code>tool_call</code>,{' '}
+            <code>observation</code>, and <code>final_answer</code> over SSE.
+            Grounding shows as a magnitude ramp on each retrieval hit.
           </p>
         ) : null}
         {items.map((item, i) => {
@@ -68,20 +107,32 @@ export default function App() {
             placeholder="Ask the agent…"
             value={input}
             disabled={busy}
+            aria-label="Message the agent"
             onChange={(e) => setInput(e.target.value)}
             onKeyDown={(e) => {
               if (e.key === 'Enter') void submit();
             }}
           />
-          <button
-            type="button"
-            className="send-btn"
-            data-testid="send-btn"
-            disabled={busy}
-            onClick={() => void submit()}
-          >
-            {busy ? 'streaming…' : 'Send'}
-          </button>
+          {busy ? (
+            <button
+              type="button"
+              className="stop-btn"
+              data-testid="stop-btn"
+              onClick={abort}
+            >
+              Stop
+            </button>
+          ) : (
+            <button
+              type="button"
+              className="send-btn"
+              data-testid="send-btn"
+              disabled={!input.trim()}
+              onClick={() => void submit()}
+            >
+              Send
+            </button>
+          )}
         </div>
       </footer>
     </div>

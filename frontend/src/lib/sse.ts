@@ -70,12 +70,17 @@ export function createSseParser(onFrame: FrameHandler): SseParser {
  * Non-ok responses and transport failures surface as terminal `error` frames
  * so the caller always sees a clean end of stream.
  */
-export async function streamChat(text: string, onFrame: FrameHandler): Promise<void> {
+export async function streamChat(
+  text: string,
+  onFrame: FrameHandler,
+  signal?: AbortSignal,
+): Promise<void> {
   try {
     const resp = await fetch('/chat', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ text }),
+      signal,
     });
     if (!resp.ok) {
       onFrame({ name: 'error', data: { status: resp.status, message: await resp.text() } });
@@ -95,7 +100,16 @@ export async function streamChat(text: string, onFrame: FrameHandler): Promise<v
     }
     parser.flush();
   } catch (err) {
-    onFrame({ name: 'error', data: { message: String(err) } });
+    // User-initiated abort (fetch or reader.read throws AbortError): surface a
+    // legible interruption, not a transport failure. Frames already streamed
+    // stay in the transcript (R008 never-drop).
+    const aborted = signal?.aborted === true || (err as Error)?.name === 'AbortError';
+    onFrame({
+      name: 'error',
+      data: aborted
+        ? { message: 'Run interrupted — the stream was stopped by you.', interrupted: true }
+        : { message: String(err) },
+    });
   }
 }
 

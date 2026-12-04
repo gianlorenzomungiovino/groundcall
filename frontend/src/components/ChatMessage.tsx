@@ -1,9 +1,10 @@
 /**
  * Transcript message adapted from the Gotcha project Chatlist.jsx item pattern
- * (chat-item-header + chat-item-last): role label above the body. Human
- * messages render as a light chip; AI responses get the accent border and body
- * font, so user vs bot is visually distinguishable by color AND font — faithful
- * to LangSmith Studio (R003/R010).
+ * (chat-item-header + chat-item-last): role label above the body. In the
+ * Reference Desk world roles are distinguished by tone + label + weight — the
+ * human chip is a deeper zone, the agent card is paper — never a colored accent
+ * border/side stripe (Flat-By-Default rule). Faithful to LangSmith Studio's
+ * user-vs-bot distinction (R003/R010), achieved by tone and the role label.
  *
  * AI body routing (S03 / D014): the agent's final_answer text is passed through
  * renderPayload, which sniffs content and emits terminal (ANSI) / markdown /
