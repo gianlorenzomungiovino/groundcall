@@ -10,7 +10,7 @@ import json
 import os
 import warnings
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 from pydantic import BaseModel, Field, field_validator
 
@@ -101,11 +101,51 @@ class RetrievalConfig(BaseModel):
     citations: int = 6
 
 
+class ContextConfig(BaseModel):
+    """Token budget for the assembled model input (M002-S01 T03).
+
+    When the assembled prompt (system + compressed history) exceeds
+    `max_tokens`, the oldest history messages are dropped ONCE (oldest-first
+    window drop). The drop is a deterministic pure function of the assembled
+    messages, so once the cutoff moves it never rewrites retained bytes: each
+    drop yields a new stable prefix that persists until the budget is exceeded
+    again. Under-budget contexts produce zero drops, keeping the prefix
+    byte-identical turn-to-turn for provider cache reuse.
+    """
+
+    max_tokens: int = Field(default=12_000, ge=1, le=1_000_000)
+
+
+class ThreadConfig(BaseModel):
+    """Conversation-thread persistence semantics (M002-S01).
+
+    The chat accumulates history on ONE fixed thread_id instead of a per-request
+    uuid4, so SqliteSaver keeps multi-turn context across requests and the
+    assembled prompt prefix stays stable for provider cache reuse.
+
+    `reset_mode` describes how the thread is cleared:
+      - "manual": cleared only via an explicit POST /reset (T04).
+      - "never":  the thread is permanent; /reset must refuse.
+    """
+
+    thread_id: str = "langflow-main"
+    reset_mode: Literal["manual", "never"] = "manual"
+
+    @field_validator("thread_id")
+    @classmethod
+    def _non_empty(cls, value: str) -> str:
+        if not value.strip():
+            raise ValueError("thread.thread_id must be a non-empty string")
+        return value
+
+
 class AppConfig(BaseModel):
     providers: dict[str, ProviderConfig]
     mcp: MCPConfig
     checkpoint: CheckpointConfig
     retrieval: RetrievalConfig = Field(default_factory=RetrievalConfig)
+    context: ContextConfig = Field(default_factory=ContextConfig)
+    thread: ThreadConfig = Field(default_factory=ThreadConfig)
 
 
 def load_config(path: str | Path | None = None) -> AppConfig:

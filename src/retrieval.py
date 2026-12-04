@@ -14,7 +14,7 @@ from __future__ import annotations
 import json
 from typing import Any
 
-from pydantic import BaseModel, ValidationError
+from pydantic import BaseModel, Field, ValidationError
 
 
 class RetrievalResult(BaseModel):
@@ -137,4 +137,63 @@ def parse_auto_retrieve(raw: Any) -> list[RetrievalResult]:
     return out
 
 
-__all__ = ["RetrievalResult", "parse_auto_retrieve"]
+# Compressed model-view constants (M002-S01 T02). The assembled prompt prefix
+# must stay byte-stable across turns for provider cache reuse, so the snippet
+# cap is a fixed constant — never per-turn randomness.
+DEFAULT_SNIPPET_CHARS = 600
+COMPRESSED_EMPTY_MARKER = "No retrieval results."
+_TRUNCATION_MARKER = "\n…[truncated]"
+
+
+class SnippetTruncation(BaseModel):
+    """Pydantic-validated deterministic truncation parameters.
+
+    ``truncate`` is a pure function of its input text: the same input always
+    yields the same output, so a ToolMessage compressed once per assembly
+    produces identical bytes every turn (cache-friendly prefix). Output is
+    never malformed — non-string inputs coerce to "", truncation slices by
+    characters and appends a fixed marker.
+    """
+
+    max_chars: int = Field(default=DEFAULT_SNIPPET_CHARS, ge=1, le=4000)
+
+    def truncate(self, text: Any) -> str:
+        """Return a deterministic truncated snippet; never raises."""
+        if not isinstance(text, str):
+            return ""
+        if len(text) <= self.max_chars:
+            return text
+        return text[: self.max_chars] + _TRUNCATION_MARKER
+
+
+def compress_auto_retrieve(payload: Any, *, truncation: SnippetTruncation | None = None) -> str:
+    """Deterministic compressed view of an ``auto_retrieve`` payload.
+
+    Builds from ``parse_auto_retrieve``/``RetrievalResult``: per hit
+    ``source_path`` + minimal metadata (project id, score formatted to 3
+    decimals) + truncated snippet. This is only the assembled model view — it
+    never mutates persisted state (SqliteSaver keeps the full raw JSON).
+    Malformed/empty payloads yield the stable empty marker, so the
+    transformation can never raise or emit partial garbage.
+    """
+    t = truncation or SnippetTruncation()
+    results = parse_auto_retrieve(payload)
+    if not results:
+        return COMPRESSED_EMPTY_MARKER
+    lines: list[str] = []
+    for i, r in enumerate(results, 1):
+        # `_coerce_hit` already folds summary into content when content is null.
+        snippet = t.truncate(r.content)
+        project = r.project_id or "no project"
+        lines.append(f"{i}. {r.source_path} (project={project}, score={r.score:.3f})\n{snippet}")
+    return "\n".join(lines)
+
+
+__all__ = [
+    "RetrievalResult",
+    "parse_auto_retrieve",
+    "SnippetTruncation",
+    "compress_auto_retrieve",
+    "DEFAULT_SNIPPET_CHARS",
+    "COMPRESSED_EMPTY_MARKER",
+]

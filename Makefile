@@ -12,8 +12,9 @@ QUERY ?= How does the graph tool loop work?
 demo:
 	MODEL_PROFILE=$(MODEL_PROFILE) uv run python -m src.cli "$(QUERY)"
 
+# uv run does NOT load .env automatically; pass --env-file so API keys resolve.
 serve-agent:
-	MODEL_PROFILE=$(MODEL_PROFILE) uv run uvicorn src.server:app --host 0.0.0.0 --port 8000
+	MODEL_PROFILE=$(MODEL_PROFILE) uv run --env-file .env uvicorn src.server:app --host 0.0.0.0 --port 8000
 
 test:
 	uv run pytest

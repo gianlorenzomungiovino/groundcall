@@ -12,7 +12,6 @@ from __future__ import annotations
 
 import asyncio
 import sys
-from uuid import uuid4
 
 from src.config import load_config, resolve_model
 from src.graph import build_graph, run_stream_async
@@ -23,11 +22,19 @@ async def demo(query: str) -> int:
     cfg = load_config()
     model = resolve_model(config=cfg)
     async with load_tools() as tools:
-        graph = build_graph(model, tools, checkpoint_path=cfg.checkpoint.path)
+        graph = build_graph(
+            model,
+            tools,
+            checkpoint_path=cfg.checkpoint.path,
+            retrieval_rounds=cfg.retrieval.rounds,
+            context_max_tokens=cfg.context.max_tokens,
+        )
 
         print(f"[user] {query}")
         got_final = False
-        async for ev in run_stream_async(query, config={"configurable": {"thread_id": str(uuid4())}, "recursion_limit": 4}, graph=graph):
+        # Fixed config thread (M002-S01): history accumulates across CLI runs
+        # on the same thread_id, matching the server's /chat behavior.
+        async for ev in run_stream_async(query, config={"configurable": {"thread_id": cfg.thread.thread_id}, "recursion_limit": 4}, graph=graph):
             name = ev.get("event")
             if name == "tool_call":
                 print(f"[tool_call] {ev.get('tool_name')} -> {_pretty(ev.get('input'))}")

@@ -27,5 +27,12 @@
   "retrieval": {
     "rounds": 4,
     "citations": 6
+  },
+  "context": {
+    "max_tokens": 12000
+  },
+  "thread": {
+    "thread_id": "langflow-main",
+    "reset_mode": "manual"
   }
 }

@@ -34,6 +34,7 @@ mode is enabled; trace events are mapped to structured dicts:
 from __future__ import annotations
 
 import asyncio
+import json
 import sqlite3
 from typing import Any, AsyncIterator, Iterator
 
@@ -45,7 +46,7 @@ from langgraph.prebuilt import ToolNode
 from langgraph.prebuilt._tool_call_transformer import ToolCallTransformer
 from langchain_core.tools import BaseTool
 
-from src.retrieval import parse_auto_retrieve
+from src.retrieval import compress_auto_retrieve, parse_auto_retrieve
 
 # Deterministic retrieval budget (config-driven via build_graph). Retrieval content
 # is fed to the model raw (gsd-qdrant-knowledge already caps chunk content), so the
@@ -80,12 +81,54 @@ def _count_retrievals(messages: list[Any]) -> int:
     )
 
 
-def _answer_turn_messages(state: MessagesState) -> list[Any]:
+def _model_view_messages(state: MessagesState) -> list[Any]:
+    """Deterministic model-input assembly (M002-S01 T02: cache-friendly prefix).
+
+    Every `auto_retrieve` ToolMessage in the assembled input is replaced with a
+    compressed form (`snippet_truncated + source_path + minimal metadata`) built
+    via `src.retrieval.compress_auto_retrieve`. Persisted state is NOT mutated:
+    SqliteSaver keeps the full raw JSON; compression affects only the assembled
+    model view. Error ToolMessages are left untouched (their text is not a
+    retrieval payload).
+
+    The transformation is a pure function of each message content, so the same
+    message compresses to identical bytes every turn — the assembled prefix
+    (system prompt + prior messages) stays byte-stable for provider cache reuse.
+    """
+    out: list[Any] = []
+    for msg in state["messages"]:
+        if (
+            isinstance(msg, ToolMessage)
+            and getattr(msg, "name", "") == "auto_retrieve"
+            and msg.status != "error"
+        ):
+            out.append(
+                ToolMessage(
+                    content=compress_auto_retrieve(msg.content),
+                    tool_call_id=msg.tool_call_id,
+                    name=msg.name,
+                    id=msg.id,
+                    status=msg.status,
+                )
+            )
+        else:
+            out.append(msg)
+    return out
+
+
+def _answer_turn_messages(
+    state: MessagesState, *, context_max_tokens: int | None = None
+) -> list[Any]:
     """Build a tool-free answer turn: user question + retrieved citations as text.
 
     Strata/ChatOpenAI mishandles tool_choice='none' (empty response), so the final
     answer is produced by an unbound model over a text digest of the accumulated
     citations — gyro returns plain text and cannot emit tool_calls without tools.
+
+    `context_max_tokens` (T03): when the citation digest exceeds the budget, the
+    OLDEST citations are dropped first until the body fits — a deterministic
+    slice of the citation list, never a per-turn rewrite of retained text. The
+    question itself is never dropped.
     """
     user = next((m for m in state["messages"] if getattr(m, "type", "") == "human"), None)
     question = _message_text(user.content) if user else "Answer the user's request."
@@ -95,10 +138,20 @@ def _answer_turn_messages(state: MessagesState) -> list[Any]:
             isinstance(msg, ToolMessage)
             and getattr(msg, "name", "") == "auto_retrieve"
             and msg.status != "error"
+            and parse_auto_retrieve(msg.content)
         ):
-            text = _message_text(msg.content)
-            if text:
-                citations.append(text)
+            # Same deterministic compression as the bound path (T02): the plain
+            # model sees the identical compressed prefix, never raw JSON.
+            citations.append(compress_auto_retrieve(msg.content))
+    if context_max_tokens is not None and citations:
+        # Oldest-first drop (T03): keep newest citations; deterministic slice.
+        budget = max(context_max_tokens - _estimate_tokens(question) - _CITATION_HEADER_TOKENS, 1)
+        total = sum(_estimate_tokens(c) for c in citations)
+        start = 0
+        while start < len(citations) - 1 and total > budget:
+            total -= _estimate_tokens(citations[start])
+            start += 1
+        citations = citations[start:]
     context = "\n\n".join(citations) if citations else "(no retrieved documents)"
     body = (
         f"Question: {question}\n\nRetrieved knowledge-base citations:\n{context}\n\n"
@@ -112,6 +165,42 @@ def _answer_turn_messages(state: MessagesState) -> list[Any]:
 
 DEFAULT_CHECKPOINT_PATH = "state.db"
 DEFAULT_RECURSION_LIMIT = 12
+
+
+def clear_thread(checkpoint_path: str, thread_id: str) -> dict[str, int]:
+    """Delete every SqliteSaver row for ``thread_id`` in one transaction.
+
+    SqliteSaver stores ``checkpoints`` and ``writes`` keyed by thread_id. Both
+    DELETEs share a single transaction: the commit succeeds only if both
+    statements succeed, so a mid-failure rollback leaves the thread fully
+    intact — never half-cleared. Missing tables mean nothing was persisted,
+    so reset is idempotent (zero rows cleared). Raises ``sqlite3.Error`` on a
+    corrupt/unreadable database or a residual checkpoint row after commit.
+    """
+    conn = sqlite3.connect(checkpoint_path, timeout=10.0)
+    try:
+        tables = {row[0] for row in conn.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+        if "checkpoints" not in tables:
+            return {"checkpoints_removed": 0, "writes_removed": 0}
+        with conn:  # commits atomically; rolls back on any error inside
+            cp_removed = conn.execute(
+                "DELETE FROM checkpoints WHERE thread_id = ?", (thread_id,)
+            ).rowcount
+            wr_removed = 0
+            if "writes" in tables:
+                wr_removed = conn.execute(
+                    "DELETE FROM writes WHERE thread_id = ?", (thread_id,)
+                ).rowcount
+        remaining = conn.execute(
+            "SELECT count(*) FROM checkpoints WHERE thread_id = ?", (thread_id,)
+        ).fetchone()[0]
+        if remaining:
+            raise sqlite3.Error(
+                f"thread {thread_id!r} not fully cleared: {remaining} checkpoint rows remain"
+            )
+        return {"checkpoints_removed": cp_removed, "writes_removed": wr_removed}
+    finally:
+        conn.close()
 
 
 class ThreadedSqliteSaver(SqliteSaver):
@@ -168,6 +257,104 @@ def _message_text(content: Any) -> str:
                 parts.append(block.get("text", ""))
         return "\n".join(p for p in parts if p)
     return str(content) if content is not None else ""
+
+
+# --- M002-S01 T03: deterministic token budget + oldest-first window drop ---
+#
+# Token counting is a deterministic heuristic (chars/4 + fixed per-message
+# framing overhead): no tokenizer dependency, and the same message estimates
+# the same amount every turn, so the drop cutoff is a pure function of the
+# assembled view + budget. When the context fits the budget the drop is a
+# no-op (prefix byte-identical turn-to-turn); when it exceeds, the drop
+# returns a contiguous suffix — retained messages are never rewritten, so
+# each drop yields one new stable prefix until the budget is exceeded again.
+_CHARS_PER_TOKEN = 4
+_MSG_OVERHEAD_TOKENS = 4
+_CITATION_HEADER_TOKENS = 24
+
+
+def _estimate_tokens(text: Any) -> int:
+    """Deterministic ceil(chars/4) token estimate; non-str coerced via _message_text."""
+    if not isinstance(text, str):
+        text = _message_text(text)
+    return max(1, (len(text) + _CHARS_PER_TOKEN - 1) // _CHARS_PER_TOKEN)
+
+
+def _message_estimate(msg: Any) -> int:
+    """Deterministic estimate for one assembled message (dict or BaseMessage).
+
+    Text content + tool_call args (sort_keys=True keeps the estimate stable
+    across repeated assemblies) + fixed chat-template framing overhead.
+    """
+    if isinstance(msg, dict):
+        content = msg.get("content", "")
+        calls = msg.get("tool_calls") or []
+    else:
+        content = getattr(msg, "content", "")
+        calls = getattr(msg, "tool_calls", None) or []
+    tokens = _estimate_tokens(content) + _MSG_OVERHEAD_TOKENS
+    for call in calls:
+        args = call.get("args") if isinstance(call, dict) else None
+        name = call.get("name", "") if isinstance(call, dict) else ""
+        try:
+            blob = json.dumps(args, sort_keys=True, ensure_ascii=False)
+        except (TypeError, ValueError):
+            blob = str(args)
+        tokens += _estimate_tokens(blob) + _estimate_tokens(str(name))
+    return tokens
+
+
+def _apply_window_drop(view: list[Any], max_tokens: int) -> list[Any]:
+    """Oldest-first window drop; fires ONLY when the assembled view exceeds budget.
+
+    Pure function of (view, max_tokens): under budget returns the view unchanged
+    (zero drop -> prefix stays identical turn-to-turn); over budget drops whole
+    contiguous groups from the oldest end and returns a suffix slice — retained
+    messages are never rewritten, so each drop yields one new stable prefix that
+    persists until the budget is exceeded again.
+
+    Grouping: an AIMessage carrying `tool_calls` and the ToolMessages answering
+    those call ids form ONE group, dropped together — dropping only one side
+    would leave an orphan ToolMessage (provider rejects a tool result without
+    its assistant tool_call) or an assistant tool_call without its results.
+
+    The last group (which holds the current user question / newest turn) is
+    never dropped, even when the budget is smaller than it alone: an empty
+    model input is worse than an over-budget one. System prompt is excluded
+    from `view` by the caller, so it can never be dropped.
+    """
+    estimates = [_message_estimate(m) for m in view]
+    total = sum(estimates)
+    if total <= max_tokens or not view:
+        return view
+
+    groups: list[tuple[int, int]] = []
+    i = 0
+    n = len(view)
+    while i < n:
+        msg = view[i]
+        calls = getattr(msg, "tool_calls", None) or []
+        if calls and not isinstance(msg, ToolMessage):
+            ids = {c.get("id") for c in calls if isinstance(c, dict)}
+            j = i + 1
+            while (
+                j < n
+                and isinstance(view[j], ToolMessage)
+                and getattr(view[j], "tool_call_id", None) in ids
+            ):
+                j += 1
+            groups.append((i, j))
+            i = j
+        else:
+            groups.append((i, i + 1))
+            i += 1
+
+    idx = 0
+    while idx < len(groups) - 1 and total > max_tokens:
+        lo, hi = groups[idx]
+        total -= sum(estimates[lo:hi])
+        idx += 1
+    return view[groups[idx][0]:]
 
 
 def _serialize_output(output: Any) -> str:
@@ -274,6 +461,7 @@ def build_graph(
     tools: list[BaseTool],
     checkpoint_path: str | None = DEFAULT_CHECKPOINT_PATH,
     retrieval_rounds: int = _MAX_RETRIEVAL_ROUNDS,
+    context_max_tokens: int | None = None,
 ) -> CompiledStateGraph:
     """Compile the tool-loop StateGraph with a SqliteSaver checkpointer.
 
@@ -284,22 +472,42 @@ def build_graph(
     `retrieval_rounds` (config-driven) caps how many parseable auto_retrieve
     observations are accepted before the graph answers from accumulated citations,
     making termination deterministic for over-retrieving models (gyro-s).
+
+    `context_max_tokens` (config-driven, M002-S01 T03): budget for the assembled
+    model input. When exceeded, `_apply_window_drop` removes the oldest groups
+    from the model view (never from persisted state). None = no budget, no drop.
     """
     bound_model = model.bind_tools(tools)
     plain_model = model  # unbound: used for the final answer once the budget is reached
 
+    # System prompt is always retained, so the drop budget covers only the view.
+    window_budget = (
+        None
+        if context_max_tokens is None
+        else max(context_max_tokens - _estimate_tokens(SYSTEM_PROMPT) - _MSG_OVERHEAD_TOKENS, 1)
+    )
+
     graph = StateGraph(MessagesState)
 
     def llm_call(state: MessagesState) -> dict[str, list[BaseMessage]]:
+        """llm_call node: system prompt + deterministic model view -> bound model.
+
+        The input is `_model_view_messages(state)` — auto_retrieve ToolMessages
+        compressed deterministically (T02), so the prefix stays byte-identical
+        turn-to-turn for provider cache reuse. Persisted state (SqliteSaver)
+        still carries the full raw JSON.
+        """
         if _count_retrievals(state["messages"]) >= retrieval_rounds:
             # Budget reached: answer from accumulated citations via an unbound model
             # (tool_choice='none' is unreliable on Strata; no tools => no tool_calls).
-            response = plain_model.invoke(_answer_turn_messages(state))
+            response = plain_model.invoke(
+                _answer_turn_messages(state, context_max_tokens=context_max_tokens)
+            )
             return {"messages": [response]}
-        messages = [
-            {"role": "system", "content": SYSTEM_PROMPT},
-            *state["messages"],
-        ]
+        view = _model_view_messages(state)
+        if window_budget is not None:
+            view = _apply_window_drop(view, window_budget)
+        messages = [{"role": "system", "content": SYSTEM_PROMPT}, *view]
         response = bound_model.invoke(messages)
         return {"messages": [response]}
 
@@ -480,4 +688,5 @@ async def get_graph() -> CompiledStateGraph:
             tools,
             checkpoint_path=cfg.checkpoint.path,
             retrieval_rounds=cfg.retrieval.rounds,
+            context_max_tokens=cfg.context.max_tokens,
         )

@@ -52,3 +52,9 @@ tmp/
 
 # ── LangGraph dev-server runtime state ──
 .langgraph_api/
+
+# ── Playwright runtime artifacts (traces/report; never commit) ──
+test-results/
+playwright-report/
+frontend/test-results/
+frontend/playwright-report/
