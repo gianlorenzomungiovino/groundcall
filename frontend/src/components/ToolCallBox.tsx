@@ -1,8 +1,9 @@
 /**
- * Collapsible debug box, Reference Desk world (redesign). Compact by default;
- * a grounded observation (citations parsed) is shown EXPANDED so grounding is
- * readable at a glance (P1 buried grounding). The signature move is the
- * magnitude ramp: one dot per citation, diameter proportional to relevance.
+ * Collapsible debug box, Reference Desk world (redesign). Compact by default:
+ * every box (tool call, grounding, error) starts collapsed and the click
+ * toggles expand/collapse — the transcript rule. Expansion reveals the
+ * grounding ramp (one dot per citation, diameter proportional to relevance)
+ * plus the raw trace body.
  *
  * Debug-view rule (M002-S01 lesson): the expanded body renders the RAW
  * persisted observation.output via renderPayload (never the compressed model
@@ -15,7 +16,7 @@
  * is sanitized/escaped by renderPayload.
  */
 
-import { useEffect, useRef, useState } from 'react';
+import { useState } from 'react';
 import { renderPayload } from '../lib/render';
 import { parseCitations, dotDiameter, type Citation } from '../lib/citations';
 
@@ -48,32 +49,15 @@ function CitationRow({ citation }: { citation: Citation }) {
 export default function ToolCallBox({ title, rawOutput, error }: ToolCallBoxProps) {
   const citations = error ? [] : parseCitations(rawOutput);
   const grounded = citations.length > 0;
-  const [expanded, setExpanded] = useState(Boolean(error) || grounded);
-  const touched = useRef(false);
-  // Grounded observation auto-expands when grounding first becomes available
-  // (patched in after mount), but a manual toggle wins forever — so boxes can
-  // always be collapsed/expanded by the user after the run finishes.
-  useEffect(() => {
-    if (!touched.current && grounded) setExpanded(true);
-  }, [grounded]);
-  const toggle = () => {
-    touched.current = true;
-    setExpanded((e) => !e);
-  };
+  // Compact-by-default transcript rule: the user click is the only way a box
+  // opens (and closes). Auto-expanding grounded boxes produced multi-thousand
+  // pixel boxes that overflowed the transcript and squashed every sibling.
+  const [expanded, setExpanded] = useState(false);
+  const toggle = () => setExpanded((e) => !e);
   const body = error ?? rawOutput ?? '(no payload yet)';
 
   return (
     <div className={`tool-box${error ? ' tool-error' : ''}${grounded ? ' tool-grounded' : ''}`} data-testid="tool-call-box">
-      {grounded ? (
-        <div className="cite-preview" data-testid="citation-preview">
-          <div className="cite-preview-label">Grounding</div>
-          <ul className="cite-list">
-            {citations.map((c, i) => (
-              <CitationRow key={i} citation={c} />
-            ))}
-          </ul>
-        </div>
-      ) : null}
       <button
         type="button"
         className="tool-toggle"
@@ -82,7 +66,9 @@ export default function ToolCallBox({ title, rawOutput, error }: ToolCallBoxProp
       >
         <span className="tool-title">{title}</span>
         <span className="tool-toggle-right">
-          <span className="tool-state">{expanded ? 'raw trace' : 'collapsed'}</span>
+          <span className="tool-state">
+            {expanded ? 'raw trace' : grounded ? `${citations.length} hits` : 'collapsed'}
+          </span>
           <svg
             className={`tool-caret${expanded ? ' is-open' : ''}`}
             width="12"
@@ -95,12 +81,24 @@ export default function ToolCallBox({ title, rawOutput, error }: ToolCallBoxProp
         </span>
       </button>
       {expanded ? (
-        <div
-          className="tool-body"
-          data-testid="tool-body"
-          tabIndex={0}
-          dangerouslySetInnerHTML={{ __html: renderPayload(body).html }}
-        />
+        <>
+          {grounded ? (
+            <div className="cite-preview" data-testid="citation-preview">
+              <div className="cite-preview-label">Grounding</div>
+              <ul className="cite-list">
+                {citations.map((c, i) => (
+                  <CitationRow key={i} citation={c} />
+                ))}
+              </ul>
+            </div>
+          ) : null}
+          <div
+            className="tool-body"
+            data-testid="tool-body"
+            tabIndex={0}
+            dangerouslySetInnerHTML={{ __html: renderPayload(body).html }}
+          />
+        </>
       ) : null}
     </div>
   );

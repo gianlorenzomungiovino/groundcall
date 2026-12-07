@@ -248,6 +248,12 @@ body {
   width: 100%;
   max-width: clamp(520px, 80vw, 900px);
   margin-inline: auto;
+  /* The transcript is a column flex that scrolls: children must keep their
+     natural height. .tool-box sets overflow:hidden, which releases its
+     automatic min-height, so without flex-shrink:0 an overflowing transcript
+     squashes every box toward 0px (collapsed boxes became hairlines that
+     could not be expanded again). */
+  flex-shrink: 0;
 }
 
 .muted {
@@ -364,6 +370,10 @@ body {
   padding: 10px 14px 12px;
   border-bottom: 1px solid var(--line);
   background: var(--zone-0);
+  /* Expanded boxes stay readable: cap the ramp so a six-citation retrieval
+     cannot dwarf the transcript (scroll inside the preview instead). */
+  max-height: 40vh;
+  overflow-y: auto;
 }
 .cite-preview-label {
   font-size: 11px;

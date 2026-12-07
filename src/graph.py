@@ -35,6 +35,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import logging
 import sqlite3
 from typing import Any, AsyncIterator, Iterator
 
@@ -363,13 +364,25 @@ def _serialize_output(output: Any) -> str:
     return _message_text(content)
 
 
+_TOOL_LOG = logging.getLogger(__name__)
+
+
 def _tool_error_handler(exc: Exception, request: Any) -> str:
     """D006: convert tool exceptions into error ToolMessage content.
 
     Names the exception type instead of raw message text — exception strings may
     carry connection details or embedded secrets (R: secrets never logged).
+    The full type+message goes to the SERVER log only (observability): the
+    model/client surface stays type-name-only.
     """
     name = request.tool_call.get("name", "tool")
+    _TOOL_LOG.warning(
+        "tool %s failed: %s: %s | args=%s",
+        name,
+        type(exc).__name__,
+        exc,
+        request.tool_call.get("args"),
+    )
     return (
         f"Tool `{name}` failed ({type(exc).__name__}). "
         "Retry with corrected arguments or answer without this tool's data."
@@ -399,6 +412,14 @@ def _wrap_tool_call(request: Any, handler: Any) -> ToolMessage:
         except Exception as exc:  # noqa: BLE001 - converted below
             last_exc = exc
             if _is_transient(exc) and attempt < _MAX_TOOL_RETRIES:
+                _TOOL_LOG.warning(
+                    "tool %s transient close, retry %d/%d: %s: %s",
+                    request.tool_call.get("name", "tool"),
+                    attempt + 1,
+                    _MAX_TOOL_RETRIES,
+                    type(exc).__name__,
+                    exc,
+                )
                 continue
             return ToolMessage(
                 content=_tool_error_handler(exc, request),
@@ -406,6 +427,12 @@ def _wrap_tool_call(request: Any, handler: Any) -> ToolMessage:
                 status="error",
             )
         if _is_transient(getattr(result, "content", result)) and attempt < _MAX_TOOL_RETRIES:
+            _TOOL_LOG.warning(
+                "tool %s transient close in result, retry %d/%d",
+                request.tool_call.get("name", "tool"),
+                attempt + 1,
+                _MAX_TOOL_RETRIES,
+            )
             continue
         return result
     return ToolMessage(
@@ -424,6 +451,14 @@ async def _awrap_tool_call(request: Any, handler: Any) -> ToolMessage:
         except Exception as exc:  # noqa: BLE001 - converted below
             last_exc = exc
             if _is_transient(exc) and attempt < _MAX_TOOL_RETRIES:
+                _TOOL_LOG.warning(
+                    "tool %s transient close, retry %d/%d: %s: %s",
+                    request.tool_call.get("name", "tool"),
+                    attempt + 1,
+                    _MAX_TOOL_RETRIES,
+                    type(exc).__name__,
+                    exc,
+                )
                 continue
             return ToolMessage(
                 content=_tool_error_handler(exc, request),
@@ -431,6 +466,12 @@ async def _awrap_tool_call(request: Any, handler: Any) -> ToolMessage:
                 status="error",
             )
         if _is_transient(getattr(result, "content", result)) and attempt < _MAX_TOOL_RETRIES:
+            _TOOL_LOG.warning(
+                "tool %s transient close in result, retry %d/%d",
+                request.tool_call.get("name", "tool"),
+                attempt + 1,
+                _MAX_TOOL_RETRIES,
+            )
             continue
         return result
     return ToolMessage(
