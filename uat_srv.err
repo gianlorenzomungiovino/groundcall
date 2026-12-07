@@ -1,7 +1,0 @@
-D:\Gianlorenzo\Documents\Sviluppo\_Template\LangFlow-LangGraph-Demo\src\mcp_client.py:26: LangChainBetaWarning: `langchain.mcp` is in beta. It is actively being worked on, so the API may change.
-  from langchain.mcp import MCPAdapter
-INFO:     Started server process [18668]
-INFO:     Waiting for application startup.
-INFO:     Application startup complete.
-INFO:     Uvicorn running on http://127.0.0.1:8004 (Press CTRL+C to quit)
-INFO:     127.0.0.1:54154 - "POST /chat HTTP/1.1" 422 Unprocessable Content

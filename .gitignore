@@ -58,3 +58,7 @@ test-results/
 playwright-report/
 frontend/test-results/
 frontend/playwright-report/
+
+# ── Tool caches & stray logs (vite/vitest deps, server stderr dumps) ──
+.vite/
+*.err
