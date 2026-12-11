@@ -25,6 +25,13 @@ export interface RenderedPayload {
   html: string;
 }
 
+export interface RenderOptions {
+  /** Skip markdown sniffing (ANSI-or-plain only). Debug/verbatim views — the
+   *  raw tool payloads — must never be re-interpreted as prose markup: a
+   *  backtick or '#' inside persisted JSON would otherwise mangle the trace. */
+  verbatim?: boolean;
+}
+
 /** ESC + '[' + SGR parameters terminated by 'm' (global, for tokenizer). */
 const ANSI_SGR_RE = /\x1b\[([0-9;]*)m/g;
 /** Any SGR escape present at all triggers terminal mode. */
@@ -185,7 +192,10 @@ function renderPlain(text: string): RenderedPayload {
  * Never throws: empty or undefined input returns plain with an escaped empty
  * string (R008).
  */
-export function renderPayload(text: string | undefined): RenderedPayload {
+export function renderPayload(
+  text: string | undefined,
+  options: RenderOptions = {},
+): RenderedPayload {
   if (text === undefined || text === null || text === '') {
     return renderPlain('');
   }
@@ -197,7 +207,7 @@ export function renderPayload(text: string | undefined): RenderedPayload {
     };
   }
 
-  if (looksLikeMarkdown(text)) {
+  if (!options.verbatim && looksLikeMarkdown(text)) {
     try {
       return { mode: 'md', html: renderMarkdown(text) };
     } catch {

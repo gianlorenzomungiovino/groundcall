@@ -19,4 +19,5 @@
 - No thick colored error stripe; distinguish roles by tone+label, not color.
 
 ## Open / deferred (future polish)
-- Scroll-to-bottom pinning; deeper responsive; copy/export; reset safety; critique backlog (24/40 → higher).
+- Copy/export of the trace (a feature, not polish); a fresh critique to move the 24/40 score.
+- Closed in the 2026-12-11 polish pass: reset safety (two-step confirm, typed ok/fail status, auto-dismiss), error frames expanded by default, managed live-region announcements (the log stays quiet of raw JSON), prose measure cap ~68ch, SSE CRLF/CR normalization, verbatim debug bodies (no markdown re-sniff), brand-mark favicon. Scroll pinning and the 390/860/1280 compositions were verified, not re-implemented.

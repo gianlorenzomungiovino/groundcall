@@ -1,4 +1,4 @@
-import { useRef } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import ChatMessage from './components/ChatMessage';
 import { NewChatIcon, SendIcon, Spinner } from './components/Icons';
 import SkeletonAgentMessage from './components/SkeletonMessage';
@@ -16,11 +16,41 @@ import { useStickToBottom } from './hooks/useStickToBottom';
  * Streaming exposes Stop; abort leaves frames already received in the transcript.
  */
 export default function App() {
-  const { items, input, setInput, busy, resetStatus, submit, newChat, abort } = useChat();
+  const { items, input, setInput, busy, resetResult, submit, newChat, abort } = useChat();
   const transcriptRef = useRef<HTMLElement>(null);
   // Stick-to-bottom: follow the bottom on every streamed frame while pinned;
   // a manual scroll-up escapes and send/stop re-engage.
   const { onScroll, engage } = useStickToBottom(transcriptRef, items);
+
+  // New chat wipes the server thread AND the persisted transcript: a
+  // destructive action, so it arms a confirmation first (second click runs).
+  // The armed state self-releases after 5s so a stray click never leaves the
+  // header in a dangerous pose.
+  const [confirmReset, setConfirmReset] = useState(false);
+  const confirmTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const disarmReset = useCallback(() => {
+    if (confirmTimerRef.current) {
+      clearTimeout(confirmTimerRef.current);
+      confirmTimerRef.current = null;
+    }
+    setConfirmReset(false);
+  }, []);
+  useEffect(
+    () => () => {
+      if (confirmTimerRef.current) clearTimeout(confirmTimerRef.current);
+    },
+    [],
+  );
+  const onNewChatClick = () => {
+    if (confirmReset) {
+      disarmReset();
+      void newChat();
+      return;
+    }
+    setConfirmReset(true);
+    if (confirmTimerRef.current) clearTimeout(confirmTimerRef.current);
+    confirmTimerRef.current = setTimeout(disarmReset, 5000);
+  };
 
   const turns = items.filter((i) => i.kind === 'human').length;
   const events = items.filter((i) => i.kind === 'tool' || i.kind === 'error').length;
@@ -44,6 +74,17 @@ export default function App() {
       ? 'interrupted'
       : 'idle';
 
+  // Managed screen-reader announcements: the transcript log itself stays
+  // quiet (raw JSON frames must never be read out), while the states that
+  // matter — composing, answer received, run error — announce once each.
+  const announcement = busy
+    ? 'Agent is composing the response…'
+    : last?.kind === 'ai'
+      ? 'Answer received.'
+      : last?.kind === 'error'
+        ? `Error: ${last.text}`
+        : '';
+
   return (
     <div className="app">
       <header className="app-header">
@@ -52,20 +93,29 @@ export default function App() {
           <h1>LangFlow Studio</h1>
           <span className="brand-sub">trace console</span>
         </div>
+        {resetResult ? (
+          <span
+            className={`reset-status ${resetResult.ok ? 'reset-ok' : 'reset-fail'}`}
+            data-testid="reset-status"
+            role="status"
+          >
+            {resetResult.message}
+          </span>
+        ) : null}
         <div className="header-actions">
-          {resetStatus ? (
-            <span className="reset-status" data-testid="reset-status">
-              {resetStatus}
-            </span>
-          ) : null}
           <button
             type="button"
-            className="new-chat-btn"
+            className={`new-chat-btn${confirmReset ? ' is-confirming' : ''}`}
             data-testid="new-chat"
-            aria-label="New chat"
-            onClick={() => void newChat()}
+            aria-label={
+              confirmReset
+                ? 'Confirm: clear the transcript and start a new chat'
+                : 'New chat'
+            }
+            onClick={onNewChatClick}
           >
             <NewChatIcon />
+            {confirmReset ? <span className="confirm-label">Confirm</span> : null}
           </button>
         </div>
       </header>
@@ -96,7 +146,7 @@ export default function App() {
         className="transcript"
         data-testid="transcript"
         role="log"
-        aria-live="polite"
+        aria-live="off"
         ref={transcriptRef}
         onScroll={onScroll}
       >
@@ -125,12 +175,7 @@ export default function App() {
               return <ToolCallBox key={i} title="error" error={item.text} />;
           }
         })}
-        {awaitingAnswer ? (
-          <>
-            <SkeletonAgentMessage />
-            <span className="sr-only">Agent is composing the response…</span>
-          </>
-        ) : null}
+        {awaitingAnswer ? <SkeletonAgentMessage /> : null}
       </main>
 
       <footer className="composer">
@@ -138,11 +183,10 @@ export default function App() {
           <div className="composer-field">
             <input
               type="text"
-              className="composer-input"
+              className={`composer-input${busy ? ' with-spinner' : ''}`}
               data-testid="composer-input"
-              placeholder={busy ? '' : 'Ask the agent…'}
+              placeholder="Ask the agent…"
               value={input}
-              disabled={busy}
               aria-label="Message the agent"
               onChange={(e) => setInput(e.target.value)}
               onKeyDown={(e) => {
@@ -183,6 +227,11 @@ export default function App() {
           )}
         </div>
       </footer>
+
+      {/* Managed live region: one line per state change, never per frame. */}
+      <div className="sr-only" role="status" aria-live="polite">
+        {announcement}
+      </div>
     </div>
   );
 }

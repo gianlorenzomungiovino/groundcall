@@ -69,6 +69,17 @@ describe('renderPayload mode sniffing', () => {
     expect(result.html).not.toContain('<script>');
   });
 
+  it('verbatim option keeps markdown-looking raw payloads in plain mode', () => {
+    // A persisted tool payload with backticks/heading syntax must never be
+    // re-interpreted as prose markup in the debug view (R008 verbatim).
+    const raw = '{"snippet":"# not a heading\ncode `x`"}';
+    expect(renderPayload(raw).mode).toBe('md');
+    const verbatim = renderPayload(raw, { verbatim: true });
+    expect(verbatim.mode).toBe('plain');
+    expect(verbatim.html).toContain('data-mode="plain"');
+    expect(verbatim.html).toContain('# not a heading');
+  });
+
   it('empty and undefined input never throws and return plain', () => {
     expect(() => renderPayload('')).not.toThrow();
     expect(() => renderPayload(undefined)).not.toThrow();

@@ -47,7 +47,9 @@ export function createSseParser(onFrame: FrameHandler): SseParser {
 
   return {
     feed(chunk: string): void {
-      buffer += chunk;
+      // SSE line terminators may be LF, CRLF, or CR; normalize so frame
+      // splitting never depends on the transport's line endings.
+      buffer += chunk.replace(/\r\n?/g, '\n');
       let idx: number;
       while ((idx = buffer.indexOf('\n\n')) >= 0) {
         const frame = buffer.slice(0, idx);

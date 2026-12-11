@@ -37,25 +37,58 @@ function loadTranscript(threadId: string): TranscriptItem[] {
   }
 }
 
+export interface ResetResult {
+  ok: boolean;
+  message: string;
+}
+
 export interface ChatState {
   items: TranscriptItem[];
   input: string;
   setInput: (value: string) => void;
   busy: boolean;
-  /** Reset result surfaced in the UI (success or failure message). */
-  resetStatus: string;
+  /** Last reset outcome (success or failure); null once dismissed. */
+  resetResult: ResetResult | null;
   submit: () => Promise<void>;
   newChat: () => Promise<void>;
   /** Stop the in-flight stream; frames already received stay in the transcript. */
   abort: () => void;
 }
 
+/** Reset status auto-dismiss window (ms): long enough to read, short enough
+ *  to leave the header quiet between resets. */
+const RESET_STATUS_TTL_MS = 4000;
+
 export function useChat(threadId: string = DEFAULT_THREAD_ID): ChatState {
   const [items, setItems] = useState<TranscriptItem[]>(() => loadTranscript(threadId));
   const [input, setInput] = useState('');
   const [busy, setBusy] = useState(false);
-  const [resetStatus, setResetStatus] = useState('');
+  const [resetResult, setResetResult] = useState<ResetResult | null>(null);
+  const resetTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const controllerRef = useRef<AbortController | null>(null);
+
+  const dismissReset = useCallback(() => {
+    if (resetTimerRef.current) {
+      clearTimeout(resetTimerRef.current);
+      resetTimerRef.current = null;
+    }
+    setResetResult(null);
+  }, []);
+
+  // Success and failure both surface, but the status auto-dismisses so the
+  // header stays quiet between resets; the UI colors the two outcomes apart.
+  const surfaceReset = useCallback((result: ResetResult) => {
+    setResetResult(result);
+    if (resetTimerRef.current) clearTimeout(resetTimerRef.current);
+    resetTimerRef.current = setTimeout(() => setResetResult(null), RESET_STATUS_TTL_MS);
+  }, []);
+
+  useEffect(
+    () => () => {
+      if (resetTimerRef.current) clearTimeout(resetTimerRef.current);
+    },
+    [],
+  );
 
   // Persist after every transcript change so reload restores the thread.
   useEffect(() => {
@@ -125,6 +158,8 @@ export function useChat(threadId: string = DEFAULT_THREAD_ID): ChatState {
   const submit = useCallback(async () => {
     const text = input.trim();
     if (!text || busy) return;
+    // A new run makes any previous reset status stale: drop it immediately.
+    dismissReset();
     setItems((prev) => [...prev, { kind: 'human', text }]);
     setInput('');
     setBusy(true);
@@ -139,7 +174,7 @@ export function useChat(threadId: string = DEFAULT_THREAD_ID): ChatState {
       setBusy(false);
       controllerRef.current = null;
     }
-  }, [input, busy, onFrame]);
+  }, [input, busy, onFrame, dismissReset]);
 
   const abort = useCallback(() => {
     controllerRef.current?.abort();
@@ -147,7 +182,7 @@ export function useChat(threadId: string = DEFAULT_THREAD_ID): ChatState {
 
   const newChat = useCallback(async () => {
     const result = await resetThread();
-    setResetStatus(result.message);
+    surfaceReset(result);
     if (result.ok) {
       setItems([]);
       try {
@@ -156,7 +191,7 @@ export function useChat(threadId: string = DEFAULT_THREAD_ID): ChatState {
         // Storage unavailable: UI transcript already cleared in-memory.
       }
     }
-  }, [threadId]);
+  }, [threadId, surfaceReset]);
 
-  return { items, input, setInput, busy, resetStatus, submit, newChat, abort };
+  return { items, input, setInput, busy, resetResult, submit, newChat, abort };
 }

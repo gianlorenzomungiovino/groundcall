@@ -69,6 +69,15 @@ describe('ToolCallBox debug body wiring (S03)', () => {
     expect(html).toContain('tool-error');
   });
 
+  it('expands error boxes by default so the failure text is never hidden', () => {
+    const html = renderToStaticMarkup(
+      React.createElement(ToolCallBox, { title: 'error', error: 'boom' }),
+    );
+    expect(html).toContain('aria-expanded="true"');
+    expect(html).toContain('data-testid="tool-body"');
+    expect(html).toContain('boom');
+  });
+
   it('reveals the retrieval-size chip only while the box is expanded', async () => {
     (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
     const div = document.createElement('div');

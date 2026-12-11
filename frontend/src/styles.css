@@ -35,6 +35,9 @@
 
   /* State colours carry meaning only. Failed = structure (outline + hatch), not a stripe. */
   --danger: #b3261e;
+  /* The danger voice on the inked shell, where deep #b3261e is low-contrast
+     (≤4.5:1). Used for reset failure and the armed new-chat confirmation. */
+  --danger-bright: #e8766c;
   --idle: #8a8781;
   --live: #2f7d4f;
 
@@ -98,13 +101,17 @@ body {
   height: 100%;
 }
 
-/* --- Inked header: identity in the serif voice, actions on the right. --- */
+/* --- Inked header: identity in the serif voice, actions on the right.
+   Grid (not flex+wrap): the status column is minmax(0,1fr) so its intrinsic
+   nowrap text never inflates the track — it truncates with an ellipsis and
+   the row always spans the full available width (owner feedback on wrap). --- */
 .app-header {
   grid-area: header;
-  display: flex;
+  display: grid;
+  grid-template-columns: minmax(0, auto) minmax(0, 1fr) auto;
+  grid-template-areas: 'brand status actions';
   align-items: center;
-  justify-content: space-between;
-  gap: 16px;
+  gap: 12px;
   padding: 14px 20px;
   background: var(--rail-bg);
   color: var(--rail-fg);
@@ -112,9 +119,11 @@ body {
 }
 
 .brand {
+  grid-area: brand;
   display: flex;
   align-items: baseline;
   gap: 10px;
+  min-width: 0;
 }
 
 .brand-mark {
@@ -130,6 +139,10 @@ body {
   font-weight: 600;
   letter-spacing: -0.01em;
   margin: 0;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .brand-sub {
@@ -137,18 +150,37 @@ body {
   color: var(--rail-soft);
   letter-spacing: 0.04em;
   text-transform: uppercase;
+  white-space: nowrap;
 }
 
 .header-actions {
+  grid-area: actions;
   display: flex;
   align-items: center;
-  gap: 12px;
 }
 
 .reset-status {
+  grid-area: status;
+  justify-self: end;
+  min-width: 0;
+  /* Cap the box to its grid area: a 0px track (no free space) yields an
+     invisible status instead of a fit-content box overflowing onto the
+     brand. role=status still announces the message. */
+  max-width: 100%;
   font-size: 12px;
-  color: var(--accent-bright);
   font-variant-numeric: tabular-nums;
+  /* Transient status truncates on narrow rows; role=status still announces
+     the full message to screen readers. */
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* Success is quiet porcelain; failure wears the shell-safe danger voice. */
+.reset-ok {
+  color: var(--rail-soft);
+}
+.reset-fail {
+  color: var(--danger-bright);
 }
 
 .new-chat-btn {
@@ -160,6 +192,7 @@ body {
   min-width: 44px;
   display: inline-flex;
   align-items: center;
+  gap: 8px;
   justify-content: center;
   cursor: pointer;
   transition: border-color 120ms ease-out;
@@ -169,6 +202,16 @@ body {
 }
 .new-chat-btn:hover {
   border-color: var(--accent-bright);
+}
+/* Armed confirmation: the destructive pose reads on the shell before the
+   second click executes it. */
+.new-chat-btn.is-confirming {
+  border-color: var(--danger-bright);
+  color: var(--danger-bright);
+}
+.confirm-label {
+  font-size: 12px;
+  letter-spacing: 0.02em;
 }
 
 /* --- Body: inked rail (run status) spans the full height beside the work column. --- */
@@ -280,7 +323,10 @@ body {
 .chat-message {
   box-sizing: border-box;
   min-width: 0;
-  max-width: 100%;
+  /* No max-width here: the transcript rule owns the uniform measure
+     (clamp 520–900px). A max-width:100% on this selector out-specifed it
+     (same specificity, later in the sheet) and stretched chat cards past
+     the measure while tool boxes stayed inside it (owner, 2026-12-11). */
   border: 1px solid var(--line);
   border-radius: 8px;
   padding: 10px 14px;
@@ -305,6 +351,9 @@ body {
   /* anywhere, not just break-word: long unbroken tokens also collapse the
      intrinsic min-content width so narrow viewports never overflow. */
   overflow-wrap: anywhere;
+  /* No inner ch cap: the reading measure comes from the transcript column
+     (clamp 520–900px, the brief's uniform-measure commitment). An extra cap
+     wrapped text early while the card still had space (owner, 2026-12-11). */
 }
 
 .ai-message {
@@ -391,6 +440,9 @@ body {
 
 /* --- Collapsible debug box: flat tonal, hairline, no side stripe. --- */
 .tool-box {
+  /* border-box keeps the box on the exact transcript measure like the chat
+     cards (otherwise the 1px borders push it 2px wide). */
+  box-sizing: border-box;
   border: 1px solid var(--line);
   border-radius: 8px;
   background: var(--zone-1);
@@ -633,9 +685,10 @@ body {
 .composer-input::placeholder {
   color: var(--ink-soft);
 }
-.composer-input:disabled {
-  background: var(--zone-2);
-  color: var(--ink-soft);
+/* Drafting stays enabled while a run streams: the spinner sits inside the
+   field, so the draft needs its own left gutter to stay readable. */
+.composer-input.with-spinner {
+  padding-left: 38px;
 }
 
 .send-btn,
@@ -849,9 +902,6 @@ body {
 }
 
 @media (max-width: 480px) {
-  .app-header {
-    flex-wrap: wrap;
-  }
   .brand-sub {
     display: none;
   }

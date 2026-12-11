@@ -143,7 +143,7 @@ A cool neutral ramp tied to the slate/indigo world, one authored indigo accent, 
 ### Hierarchy
 - **Headline** (Sora, 600, 19px): app title. No kicker/eyebrow above it.
 - **Document headings** (Literata, 600): rendered markdown headings in the agent card.
-- **Body** (Sans, 400, 15px, 1.5): agent responses and markdown; measure ~65–75ch.
+- **Body** (Sans, 400, 15px, 1.5): agent responses and markdown. Measure follows the transcript column (`clamp(520px, 80vw, 900px)`); there is no inner ch cap — a cap wrapped text early while the card still had space (owner decision 2026-12-11).
 - **Label** (Sans, 11px, 0.06em, uppercase): role tags (User/Agent), rail labels, status; reads as a caption, not a heading.
 - **Mono** (400, 12px): tool payloads, raw JSON, source paths, tabular scores — measurement, never a "technical" veneer.
 

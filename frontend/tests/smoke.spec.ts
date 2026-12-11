@@ -51,7 +51,10 @@ test.describe('Studio SPA smoke', () => {
     await expect(page.getByTestId('human-chip')).toBeVisible();
     await expect(page.getByTestId('ai-message')).toBeVisible();
 
-    // New chat: POST /reset succeeds, UI transcript is cleared.
+    // New chat: destructive action arms a confirmation first, second click
+    // runs POST /reset and clears the UI transcript.
+    await page.getByTestId('new-chat').click();
+    await expect(page.getByTestId('new-chat')).toHaveClass(/is-confirming/);
     await page.getByTestId('new-chat').click();
     await expect(page.getByTestId('reset-status')).toBeVisible();
     await expect(page.getByTestId('reset-status')).toContainText('cleared');

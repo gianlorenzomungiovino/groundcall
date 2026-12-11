@@ -1,14 +1,16 @@
 /**
- * Collapsible debug box, Reference Desk world (redesign). Compact by default:
- * every box (tool call, grounding, error) starts collapsed and the click
- * toggles expand/collapse — the transcript rule. Expansion reveals the
- * grounding ramp (one dot per citation, diameter proportional to relevance)
- * plus the raw trace body.
+ * Collapsible debug box, Reference Desk world (redesign). Tool boxes start
+ * collapsed and the click toggles expand/collapse — the transcript rule —
+ * but ERROR boxes start expanded: a failed run's message is the most
+ * important signal in the trace and must never hide behind a toggle.
+ * Expansion reveals the grounding ramp (one dot per citation, diameter
+ * proportional to relevance) plus the raw trace body.
  *
  * Debug-view rule (M002-S01 lesson): the expanded body renders the RAW
- * persisted observation.output via renderPayload (never the compressed model
- * view), so the full trace stays visible exactly as persisted (R008). Citation
- * metadata is rendered as React text (auto-escaped), never injected markup.
+ * persisted observation.output via renderPayload in verbatim mode (never the
+ * compressed model view, never re-sniffed as markdown prose), so the full
+ * trace stays visible exactly as persisted (R008). Citation metadata is
+ * rendered as React text (auto-escaped), never injected markup.
  *
  * Error frames (P1 legibility): the box carries a `tool-error` class and the
  * error text names the problem; state is conveyed by structure (outline + hatch
@@ -54,10 +56,11 @@ function CitationRow({ citation }: { citation: Citation }) {
 export default function ToolCallBox({ title, rawOutput, error }: ToolCallBoxProps) {
   const citations = error ? [] : parseCitations(rawOutput);
   const grounded = citations.length > 0;
-  // Compact-by-default transcript rule: the user click is the only way a box
-  // opens (and closes). Auto-expanding grounded boxes produced multi-thousand
-  // pixel boxes that overflowed the transcript and squashed every sibling.
-  const [expanded, setExpanded] = useState(false);
+  // Compact-by-default transcript rule: tool boxes open only on user click.
+  // Auto-expanding grounded boxes produced multi-thousand pixel boxes that
+  // overflowed the transcript and squashed every sibling. Error boxes are the
+  // exception: they start expanded (see the component doc above).
+  const [expanded, setExpanded] = useState(!!error);
   const toggle = () => setExpanded((e) => !e);
   const body = error ?? rawOutput ?? '(no payload yet)';
   // Retrieval-size chip: chars of the raw payload this box carries (0 for
@@ -109,7 +112,7 @@ export default function ToolCallBox({ title, rawOutput, error }: ToolCallBoxProp
             className="tool-body"
             data-testid="tool-body"
             tabIndex={0}
-            dangerouslySetInnerHTML={{ __html: renderPayload(body).html }}
+            dangerouslySetInnerHTML={{ __html: renderPayload(body, { verbatim: true }).html }}
           />
         </>
       ) : null}

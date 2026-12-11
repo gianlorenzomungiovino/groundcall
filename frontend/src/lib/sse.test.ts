@@ -74,6 +74,12 @@ describe('createSseParser', () => {
     expect(frames[0].name).toBe('message');
   });
 
+  it('normalizes CRLF and CR line terminators before frame splitting', () => {
+    const { frames, parser } = collect();
+    parser.feed('event: final_answer\r\ndata: {"text":"crlf"}\r\n\r\n');
+    expect(frames).toEqual([{ name: 'final_answer', data: { text: 'crlf' } }]);
+  });
+
   it('flush() emits a trailing frame with no final blank line', () => {
     const { frames, parser } = collect();
     parser.feed('event: final_answer\ndata: {"text":"tail"}');
