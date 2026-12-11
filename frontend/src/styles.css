@@ -278,6 +278,9 @@ body {
 
 /* --- Roles distinguished by tone + label + weight, never a colored side stripe. --- */
 .chat-message {
+  box-sizing: border-box;
+  min-width: 0;
+  max-width: 100%;
   border: 1px solid var(--line);
   border-radius: 8px;
   padding: 10px 14px;
@@ -299,6 +302,9 @@ body {
 .chat-text {
   white-space: pre-wrap;
   word-break: break-word;
+  /* anywhere, not just break-word: long unbroken tokens also collapse the
+     intrinsic min-content width so narrow viewports never overflow. */
+  overflow-wrap: anywhere;
 }
 
 .ai-message {
@@ -307,6 +313,80 @@ body {
 
 .ai-message .chat-text {
   font-size: 15px;
+}
+
+/* --- Skeleton cue: pending agent answer holds the Agent card's layout.
+   Flat tonal bars on the zone ramp with a restrained luminance sweep — no
+   glare, no shadow, in keeping with the world's flat-by-default rule. --- */
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+.skeleton-lines {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.agent-skeleton .skeleton-line {
+  height: 12px;
+  border-radius: 4px;
+  background: linear-gradient(
+    90deg,
+    var(--zone-2) 25%,
+    var(--zone-1) 50%,
+    var(--zone-2) 75%
+  );
+  background-size: 200% 100%;
+  animation: skeleton-shimmer 1.6s ease-in-out infinite;
+}
+
+/* Staggered widths read as a real paragraph, not three identical bricks. */
+.agent-skeleton .skeleton-line:nth-child(1) {
+  width: 96%;
+}
+.agent-skeleton .skeleton-line:nth-child(2) {
+  width: 88%;
+}
+.agent-skeleton .skeleton-line:nth-child(3) {
+  width: 58%;
+}
+
+@keyframes skeleton-shimmer {
+  0% {
+    background-position: 200% 0;
+  }
+  100% {
+    background-position: -200% 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  /* Same owner decision as the spinner: a frozen cue reads as broken.
+     Drop the sweep (the vestibular-heavy part) and keep a slow, calm
+     luminance breathe so the placeholder still reads as live. */
+  .agent-skeleton .skeleton-line {
+    background: var(--zone-2);
+    animation: skeleton-pulse 1.6s ease-in-out infinite;
+  }
+}
+
+@keyframes skeleton-pulse {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.55;
+  }
 }
 
 /* --- Collapsible debug box: flat tonal, hairline, no side stripe. --- */
@@ -485,8 +565,59 @@ body {
   display: flex;
   gap: 10px;
 }
-.composer-row .composer-input {
+.composer-field {
+  position: relative;
   flex: 1;
+  display: flex;
+}
+.composer-spinner {
+  position: absolute;
+  left: 10px;
+  top: 50%;
+  margin-top: -9px;
+  pointer-events: none;
+  color: var(--ink-soft);
+}
+.streaming-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.spinner {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  box-sizing: border-box;
+  border: 3px solid var(--line);
+  border-top-color: currentColor;
+  border-radius: 50%;
+  /* Rotation carries the "live" cue; the luminance breathe keeps the
+     project's color/opacity transition on the indicator (owner request). */
+  animation:
+    spinner-rotate 0.6s linear infinite,
+    spinner-breathe 1.6s ease-in-out infinite;
+}
+@keyframes spinner-rotate {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@keyframes spinner-breathe {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.45;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  /* Reduced motion asks for calmer movement, not absence of the cue: keep
+     rotation and breathe but slow the spin (vestibular load stays minimal).
+     Owner decision 2026-12-11: a frozen spinner reads as broken. */
+  .spinner {
+    animation-duration: 1.2s, 1.6s;
+  }
 }
 .composer-input {
   width: 100%;
@@ -519,12 +650,15 @@ body {
   color: var(--ink);
   transition: border-color 120ms ease-out, background-color 120ms ease-out;
 }
-/* Icon-only send: a bit wider than the glyph, glyph centered. */
+/* Icon-only send: a bit wider than the glyph, glyph centered. The glyph takes
+   a dark-gray tone from the palette (ink-soft), not the accent — restraint
+   on the composer, matching the NewChatIcon's quiet register. */
 .send-btn {
   min-width: 56px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  color: var(--ink-soft);
 }
 .send-btn svg {
   display: block;
@@ -691,7 +825,9 @@ body {
   font-weight: 700;
 }
 
-/* --- Responsive: rail folds into a top strip; composer stacks below 640px. --- */
+/* --- Responsive: rail folds into a top strip; the composer row stays inline
+   (input + send on one line) at every width — stacking the button below the
+   input read as misaligned, not as a deliberate mobile pattern. --- */
 @media (max-width: 860px) {
   .app {
     grid-template-columns: 1fr;
@@ -709,12 +845,6 @@ body {
     flex-wrap: wrap;
     gap: 12px 20px;
     padding: 12px 16px;
-  }
-}
-
-@media (max-width: 640px) {
-  .composer-row {
-    flex-direction: column;
   }
 }
 

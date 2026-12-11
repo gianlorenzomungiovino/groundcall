@@ -1,6 +1,7 @@
 import { useRef } from 'react';
 import ChatMessage from './components/ChatMessage';
-import { NewChatIcon, SendIcon } from './components/Icons';
+import { NewChatIcon, SendIcon, Spinner } from './components/Icons';
+import SkeletonAgentMessage from './components/SkeletonMessage';
 import ToolCallBox from './components/ToolCallBox';
 import { DEFAULT_THREAD_ID, useChat } from './hooks/useChat';
 import { useStickToBottom } from './hooks/useStickToBottom';
@@ -24,6 +25,19 @@ export default function App() {
   const turns = items.filter((i) => i.kind === 'human').length;
   const events = items.filter((i) => i.kind === 'tool' || i.kind === 'error').length;
   const last = items[items.length - 1];
+
+  // Skeleton cue: while the run streams, show a placeholder mirroring the
+  // Agent card until THIS turn's final_answer lands (scan back to the last
+  // human prompt; an 'ai' item before it means the turn is answered).
+  let answeredThisTurn = false;
+  for (let i = items.length - 1; i >= 0; i--) {
+    if (items[i].kind === 'ai') {
+      answeredThisTurn = true;
+      break;
+    }
+    if (items[i].kind === 'human') break;
+  }
+  const awaitingAnswer = busy && !answeredThisTurn;
   const status = busy
     ? 'streaming'
     : last?.kind === 'error' && /interrupted/i.test(last.text)
@@ -86,7 +100,7 @@ export default function App() {
         ref={transcriptRef}
         onScroll={onScroll}
       >
-        {items.length === 0 ? (
+        {items.length === 0 && !busy ? (
           <p className="muted">
             Ask the agent — the run streams <code>tool_call</code>,{' '}
             <code>observation</code>, and <code>final_answer</code> over SSE.
@@ -111,26 +125,35 @@ export default function App() {
               return <ToolCallBox key={i} title="error" error={item.text} />;
           }
         })}
+        {awaitingAnswer ? (
+          <>
+            <SkeletonAgentMessage />
+            <span className="sr-only">Agent is composing the response…</span>
+          </>
+        ) : null}
       </main>
 
       <footer className="composer">
         <div className="composer-row">
-          <input
-            type="text"
-            className="composer-input"
-            data-testid="composer-input"
-            placeholder="Ask the agent…"
-            value={input}
-            disabled={busy}
-            aria-label="Message the agent"
-            onChange={(e) => setInput(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter') {
-                void submit();
-                engage();
-              }
-            }}
-          />
+          <div className="composer-field">
+            <input
+              type="text"
+              className="composer-input"
+              data-testid="composer-input"
+              placeholder={busy ? '' : 'Ask the agent…'}
+              value={input}
+              disabled={busy}
+              aria-label="Message the agent"
+              onChange={(e) => setInput(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') {
+                  void submit();
+                  engage();
+                }
+              }}
+            />
+            {busy ? <Spinner className="spinner composer-spinner" /> : null}
+          </div>
           {busy ? (
             <button
               type="button"

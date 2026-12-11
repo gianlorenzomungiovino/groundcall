@@ -14,12 +14,16 @@ const strokeProps = {
   'aria-hidden': true,
 } as const;
 
-/** Lucide `send` — paper plane, composer send affordance. */
+/** Drawn outlined curved forward arrow (owner reference 2026-12-11,
+ *  reference.png): one closed outline — rounded tail tip at the lower left,
+ *  smooth outer sweep into a tall head pointing right, notched head flanks,
+ *  concave inner edge back to the tip. Transparent interior; system stroke
+ *  weight (2) at 16px — the same size as the header's NewChatIcon — and
+ *  inherits currentColor (the composer paints it with a dark-gray tone). */
 export function SendIcon({ size = 16 }: { size?: number }) {
   return (
     <svg width={size} height={size} {...strokeProps}>
-      <path d="M14.536 21.686a.5.5 0 0 0 .937-.024l6.5-19a.496.496 0 0 0-.635-.635l-19 6.5a.5.5 0 0 0-.024.937l7.93 3.18a2 2 0 0 1 1.112 1.11z" />
-      <path d="m21.854 2.147-10.94 10.939" />
+      <path d="M2 22C2 11 7 7.5 14 7.5L14 2.5 22 11l-8 8.5L14 14.5C9 14.5 5 17.5 2 22Z" />
     </svg>
   );
 }
@@ -33,4 +37,11 @@ export function NewChatIcon({ size = 16 }: { size?: number }) {
       <path d="M9 10h6" />
     </svg>
   );
+}
+
+/** Streaming indicator: border-ring spinner (no SVG transform quirks).
+ *  Rotation lives on the span; reduced-motion falls back to the project's
+ *  luminance breathe convention (see .status-streaming .status-dot). */
+export function Spinner({ className = 'spinner' }: { className?: string }) {
+  return <span className={className} aria-hidden="true" />;
 }

@@ -19,6 +19,7 @@ import React from 'react';
 import { describe, it, expect } from 'vitest';
 import ChatMessage from './ChatMessage';
 import ToolCallBox, { formatChars } from './ToolCallBox';
+import { Spinner } from './Icons';
 
 describe('ChatMessage AI body wiring (S03)', () => {
   it('routes a markdown final_answer through renderPayload into the ai-message body', () => {
@@ -100,5 +101,21 @@ describe('ToolCallBox debug body wiring (S03)', () => {
 
   it('formatChars uses thousands separators', () => {
     expect(formatChars(12400)).toBe('12,400');
+  });
+});
+
+describe('Spinner streaming indicator', () => {
+  it('renders an accessible-hidden border-ring span', () => {
+    const html = renderToStaticMarkup(React.createElement(Spinner));
+    expect(html).toContain('class="spinner"');
+    expect(html).toContain('aria-hidden="true"');
+    expect(html).toContain('<span');
+  });
+
+  it('accepts a composed className for placement overrides', () => {
+    const html = renderToStaticMarkup(
+      React.createElement(Spinner, { className: 'spinner composer-spinner' }),
+    );
+    expect(html).toContain('class="spinner composer-spinner"');
   });
 });

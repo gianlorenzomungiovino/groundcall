@@ -8,7 +8,7 @@ The project exercises four primitives together over a shared Qdrant-backed knowl
 
 - **LangGraph `StateGraph`** running a `llm_call ↔ tool_node ↔ END` loop with conditional edges and SqliteSaver checkpoint persistence.
 - **MCP over stdio** via `langchain.mcp.MCPAdapter` pointing at the `gsd-qdrant-mcp` server (`auto_retrieve` / `list_projects`).
-- **FastAPI** exposing `POST /chat` as native SSE, streaming the graph trace frame-by-frame.
+- **FastAPI** exposing `POST /chat` as native SSE plus `POST /reset` for thread wipe, streaming the graph trace frame-by-frame and serving the React SPA bundle at `/`.
 - **LangFlow** loading a custom `CitationFormatter` component (discovered under the `data` category) and a self-contained flow JSON.
 
 The model layer is profile-switchable (OpenRouter `:free` for development, a local OpenAI-compatible endpoint for production) with no automatic switching.
@@ -42,17 +42,19 @@ The model layer is profile-switchable (OpenRouter `:free` for development, a loc
 
 `stream_events(version="v3")` (sync) / `astream_events(version="v3")` (async), with `ToolCallTransformer` registered at compile time so the `tools` stream mode is active. Events are mapped to structured dicts:
 
-| Event | Payload |
-| --- | --- |
-| `tool_call` | `{tool_name, input, tool_call_id}` |
-| `observation` | `{tool_name, tool_call_id, output}` (ok) or `{... , error}` (failed tool) |
-| `final_answer` | `{text}` |
+| Event          | Payload                                                                   |
+| -------------- | ------------------------------------------------------------------------- |
+| `tool_call`    | `{tool_name, input, tool_call_id}`                                        |
+| `observation`  | `{tool_name, tool_call_id, output}` (ok) or `{... , error}` (failed tool) |
+| `final_answer` | `{text}`                                                                  |
 
 ### FastAPI SSE frontend
 
-`POST /chat` accepts a validated `{"text": str}` body and yields named `ServerSentEvent` frames (`tool_call`, `observation`, `final_answer`) derived from `run_stream_async`. Every payload is a JSON-serializable dict, so the wire is never malformed. A mid-stream runtime failure is surfaced as a terminal `error` frame rather than a raw 500. `GET /` renders a Jinja UI that POSTs to `/chat` and parses the streamed frames client-side (the response body as a stream — `EventSource` only supports GET).
+`POST /chat` accepts a validated `{"text": str}` body and yields named `ServerSentEvent` frames (`tool_call`, `observation`, `final_answer`) derived from `run_stream_async`. Every payload is a JSON-serializable dict, so the wire is never malformed. A mid-stream runtime failure is surfaced as a terminal `error` frame rather than a raw 500. `POST /reset` deletes the checkpoint thread so the next run starts clean.
 
-Provider resolution and MCP tool loading happen in the app lifespan and fail loud: a broken provider or config refuses startup instead of serving a half-built graph.
+The UI is a React 18 + Vite SPA: `npm run build` emits the bundle that FastAPI serves at `/` (per-request `dist` check, so a rebuild is picked up without restart); when `dist` is missing it degrades to the Jinja `templates/index.html` fallback. During development, `cd frontend && npm run dev` serves Vite on `:5173` with a proxy forwarding `/chat` and `/reset` to the FastAPI app on `:8000`.
+
+Provider resolution happens in the app lifespan and fails loud: a broken provider or config refuses startup instead of serving a half-built graph. The MCP session is opened inside the request task (`load_tools` keeps the adapter context alive across the yielded tools) so every tool call reuses one persistent stdio session.
 
 ### LangFlow component
 
@@ -69,7 +71,7 @@ From a clean clone:
 `setup.sh` is idempotent (`set -euo pipefail`) and provisions:
 
 1. **Docker Qdrant** — stops any existing `qdrant-rag-poc` container and runs a fresh one on `6333`.
-2. **gsd-qdrant-knowledge** — `npm install -g gsd-qdrant-knowledge@2.4.0`, providing the `gsd-qdrant-mcp` stdio binary referenced by `config.json`.
+2. **gsd-qdrant-knowledge** — `npm install -g gsd-qdrant-knowledge@latest`, providing the `gsd-qdrant-mcp` stdio binary referenced by `config.json`.
 3. **Main Python env** — `uv sync` (LangGraph + FastAPI).
 4. **LangFlow isolated env** — `cd langflow && uv sync` (`langflow-base==1.13.5`, `lfx`, deterministic test deps). For the UI add the extra: `cd langflow && uv sync --extra ui`.
 5. **`.env`** — copied from `.env.example` if missing; no credential values are written by the script.
@@ -78,9 +80,10 @@ Manual equivalent:
 
 ```bash
 docker run -d --rm --name qdrant-rag-poc -p 6333:6333 qdrant/qdrant:latest
-npm install -g gsd-qdrant-knowledge@2.4.0
+npm install -g gsd-qdrant-knowledge@latest
 uv sync
 cd langflow && uv sync
+cd frontend && npm install
 cp .env.example .env   # then set OPENROUTER_API_KEY
 ```
 
@@ -88,7 +91,9 @@ cp .env.example .env   # then set OPENROUTER_API_KEY
 
 ```bash
 make demo "How does the graph tool loop work?"   # CLI trace printer (honors MODEL_PROFILE, default dev)
-make serve-agent                                  # FastAPI SSE app on :8000
+make serve-agent                                  # FastAPI SSE app on :8000 (serves frontend/dist if built)
+cd frontend && npm run dev                        # Vite dev server on :5173 proxying to :8000
+cd frontend && npm run build                      # SPA bundle served by FastAPI at /
 make serve-langflow                               # LangFlow UI on :7860 (requires the langflow `ui` extra)
 ```
 
@@ -98,26 +103,28 @@ The LangFlow server discovers custom components via `LANGFLOW_COMPONENTS_PATH=co
 
 `config.json` defines two profiles; the selection is **explicit** (`MODEL_PROFILE` env var, default `dev`) — there is no auto-switch:
 
-- **dev** — `provider: openrouter`, `meta-llama/llama-3.2-3b-instruct:free`, key `OPENROUTER_API_KEY`. Obtain a key from the OpenRouter dashboard (`https://openrouter.ai/settings/keys`). A remote provider fails loud when the key is unset; it never falls back to a fake key.
+- **dev** — `provider: openrouter`, `nvidia/nemotron-3.5-lightning:free`, key `OPENROUTER_API_KEY`. Obtain a key from the OpenRouter dashboard (`https://openrouter.ai/settings/keys`). A remote provider fails loud when the key is unset; it never falls back to a fake key.
 - **prod** — `provider: openai` pointing at `http://localhost:8080/v1` (Strata), key `OPENAI_API_KEY`. The local endpoint is unauthenticated, so a dummy value is accepted. A non-localhost base URL without a key fails loud.
 
 ## Primitives
 
-| Primitive | Module | Notes |
-| --- | --- | --- |
-| `StateGraph` / `MessagesState` | `src/graph.py` | conditional edges, `recursion_limit`, `ToolCallTransformer` at compile |
-| `MCPAdapter` stdio | `src/mcp_client.py` | `{mcpServers: {gsd-qdrant}}`; short-lived discovery, adapted tools reconnect per call (`auto_retrieve`, `list_projects`) |
-| `SqliteSaver` wrapper | `src/graph.py` | `ThreadedSqliteSaver` bridges async checkpoint calls through the thread-safe sync methods |
-| Retrieval normalization | `src/retrieval.py` | `parse_auto_retrieve` accepts str/bytes/dict/MCP content blocks; malformed → `[]`, never raises |
-| SSE endpoint | `src/server.py` | `POST /chat` named frames; validation → 422 with field locations only, never echoing the input value |
-| `CitationFormatter` | `langflow/components/data/citation_formatter.py` | `format_sources` → structured `Data` (`project`, `score`, `snippet_truncated`, `source_path`), filtered by `scope` |
+| Primitive                      | Module                                           | Notes                                                                                                                                                                                                                          |
+| ------------------------------ | ------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `StateGraph` / `MessagesState` | `src/graph.py`                                   | conditional edges, `recursion_limit`, `ToolCallTransformer` at compile                                                                                                                                                         |
+| `MCPAdapter` stdio             | `src/mcp_client.py`                              | `{mcpServers: {gsd-qdrant}}`; persistent session held across tool lifetime; transient failures classified only on typed exceptions (never on result text); win32 child stderr routed to DEVNULL to avoid conpty session deaths |
+| `SqliteSaver` wrapper          | `src/graph.py`                                   | `ThreadedSqliteSaver` bridges async checkpoint calls through the thread-safe sync methods                                                                                                                                      |
+| Retrieval normalization        | `src/retrieval.py`                               | `parse_auto_retrieve` accepts str/bytes/dict/MCP content blocks; keeps adjacency hits with null scores; malformed → `[]`, never raises                                                                                         |
+| Context budget                 | `src/context_window.py`                          | provider-agnostic window discovery (`/v1/models`, `/props`, tolerant key reader) minus a completion reserve, capped by `context.max_tokens` (cost ceiling, default 32000)                                                      |
+| SSE endpoint                   | `src/server.py`                                  | `POST /chat` named frames; validation → 422 with field locations only, never echoing the input value                                                                                                                           |
+| `CitationFormatter`            | `langflow/components/data/citation_formatter.py` | `format_sources` → structured `Data` (`project`, `score`, `snippet_truncated`, `source_path`), filtered by `scope`                                                                                                             |
 
 `format_sources` truncates each snippet to 200 characters (whitespace collapsed, ellipsis appended) and wraps citations in a `Data` whose `data` field holds `{citations: [...]}`.
 
 ## Testing
 
-- `make test` — canonical deterministic pytest suite: fake models + stubbed `auto_retrieve`, asserting `tool_call`, retrieved-docs, LLM call count, and model-decided retry-on-empty. **45 passed, 6 skipped** (live-gated).
+- `make test` — canonical deterministic pytest suite: fake models + stubbed `auto_retrieve`, asserting `tool_call`, retrieved-docs, LLM call count, and model-decided retry-on-empty. **105 passed, 8 skipped** (live-gated), including context-window discovery, MCP child stderr guard, and adjacency null-score coverage.
 - `make test-langflow` — LangFlow deterministic suite: citation parsing, scope filtering, and graph-engine flow build. **25 passed**.
+- Frontend: `cd frontend && npm test` (vitest, jsdom wiring/render tests) and `npm run test:e2e` (Playwright specs against a running dev server + backend).
 - Live tests (`test_*_live.py`) are opt-in via `GSD_RUN_LIVE_TESTS=1`; they skip by default so `pytest tests` stays green without external services.
 
 ## CI
