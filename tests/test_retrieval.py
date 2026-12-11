@@ -94,6 +94,27 @@ def test_parse_malformed_hits_are_skipped_not_emitted():
     assert results[0].content == ""
 
 
+def test_parse_keeps_adjacency_hits_with_null_score():
+    """Server adjacency chunks ship relevance_score=null; they must survive
+    the parser (score 0.0) so the model view keeps surrounding content."""
+    payload = {
+        "results": [
+            {"source": "found.py", "relevance_score": 0.9, "content": "head"},
+            {
+                "source": "found.py",
+                "relevance_score": None,
+                "content": "surrounding context",
+                "role": "adjacency",
+            },
+            {"source": "bad.py", "relevance_score": "high", "content": "x"},
+        ]
+    }
+    results = parse_auto_retrieve(json.dumps(payload))
+    assert len(results) == 2
+    adj = [r for r in results if r.source_path == "found.py" and r.score == 0.0]
+    assert adj and adj[0].content == "surrounding context"
+
+
 def test_parse_bytes_input():
     raw = json.dumps(SAMPLE).encode("utf-8")
     assert len(parse_auto_retrieve(raw)) == 2

@@ -21,6 +21,7 @@ from pydantic import Field, ValidationError
 from src.graph import (
     _answer_turn_messages,
     _apply_window_drop,
+    _count_retrievals,
     _estimate_tokens,
     _message_estimate,
     _message_text,
@@ -362,6 +363,41 @@ class TestSnippetTruncation:
         assert t.truncate({"weird": True}) == ""
 
 
+class TestPerTurnRetrievalBudget:
+    """_count_retrievals bounds ONE turn's tool loop, not the whole conversation."""
+
+    @staticmethod
+    def _retr_msg(call_id: str, payload: str = KB_PAYLOAD) -> ToolMessage:
+        return ToolMessage(content=payload, tool_call_id=call_id, name="auto_retrieve")
+
+    def test_count_restarts_at_last_human(self):
+        msgs = [
+            HumanMessage(content="q1"),
+            self._retr_msg("c1"),
+            self._retr_msg("c2"),
+            HumanMessage(content="q2"),
+            self._retr_msg("c3"),
+        ]
+        # Only the observation after the last human message counts.
+        assert _count_retrievals(msgs) == 1
+
+    def test_earlier_turns_do_not_exhaust_budget(self):
+        msgs = [
+            HumanMessage(content="q1"),
+            self._retr_msg("c1"),
+            AIMessage(content="a1"),
+            HumanMessage(content="q2"),
+        ]
+        # Fresh turn: budget is empty even though the thread holds retrievals.
+        assert _count_retrievals(msgs) == 0
+
+    def test_error_and_unparseable_not_counted(self):
+        err = ToolMessage(content="boom", tool_call_id="c9", name="auto_retrieve", status="error")
+        msgs = [HumanMessage(content="q"), self._retr_msg("c1"), err,
+                self._retr_msg("c2", EMPTY_PAYLOAD)]
+        assert _count_retrievals(msgs) == 1  # error + empty results skipped
+
+
 class TestCompressAutoRetrieve:
     def test_malformed_payload_returns_marker(self):
         for bad in ("not json", None, {"results": "weird"}, "null", [{"type": "other"}]):
@@ -401,7 +437,7 @@ class TestCompressAutoRetrieve:
                     {
                         "relevance_score": 0.5,
                         "source": "docs/a.md",
-                        "content": "L" * 1500,
+                        "content": "L" * 5000,
                         "project_id": "p",
                     }
                 ]
@@ -409,7 +445,7 @@ class TestCompressAutoRetrieve:
         )
         out = compress_auto_retrieve(payload)
         assert "[truncated]" in out
-        assert len(out) < 1500
+        assert len(out) < 5000
 
     def test_missing_project_shows_no_project(self):
         payload = json.dumps({"results": [{"relevance_score": 0.2, "source": "x", "content": "c"}]})

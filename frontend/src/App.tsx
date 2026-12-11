@@ -1,6 +1,9 @@
+import { useRef } from 'react';
 import ChatMessage from './components/ChatMessage';
+import { NewChatIcon, SendIcon } from './components/Icons';
 import ToolCallBox from './components/ToolCallBox';
 import { DEFAULT_THREAD_ID, useChat } from './hooks/useChat';
+import { useStickToBottom } from './hooks/useStickToBottom';
 
 /**
  * LangFlow Studio — Reference Desk console (redesign world). Shell first: an
@@ -13,6 +16,10 @@ import { DEFAULT_THREAD_ID, useChat } from './hooks/useChat';
  */
 export default function App() {
   const { items, input, setInput, busy, resetStatus, submit, newChat, abort } = useChat();
+  const transcriptRef = useRef<HTMLElement>(null);
+  // Stick-to-bottom: follow the bottom on every streamed frame while pinned;
+  // a manual scroll-up escapes and send/stop re-engage.
+  const { onScroll, engage } = useStickToBottom(transcriptRef, items);
 
   const turns = items.filter((i) => i.kind === 'human').length;
   const events = items.filter((i) => i.kind === 'tool' || i.kind === 'error').length;
@@ -41,9 +48,10 @@ export default function App() {
             type="button"
             className="new-chat-btn"
             data-testid="new-chat"
+            aria-label="New chat"
             onClick={() => void newChat()}
           >
-            New chat
+            <NewChatIcon />
           </button>
         </div>
       </header>
@@ -70,7 +78,14 @@ export default function App() {
         </div>
       </aside>
 
-      <main className="transcript" data-testid="transcript" role="log" aria-live="polite">
+      <main
+        className="transcript"
+        data-testid="transcript"
+        role="log"
+        aria-live="polite"
+        ref={transcriptRef}
+        onScroll={onScroll}
+      >
         {items.length === 0 ? (
           <p className="muted">
             Ask the agent — the run streams <code>tool_call</code>,{' '}
@@ -110,7 +125,10 @@ export default function App() {
             aria-label="Message the agent"
             onChange={(e) => setInput(e.target.value)}
             onKeyDown={(e) => {
-              if (e.key === 'Enter') void submit();
+              if (e.key === 'Enter') {
+                void submit();
+                engage();
+              }
             }}
           />
           {busy ? (
@@ -118,7 +136,10 @@ export default function App() {
               type="button"
               className="stop-btn"
               data-testid="stop-btn"
-              onClick={abort}
+              onClick={() => {
+                abort();
+                engage();
+              }}
             >
               Stop
             </button>
@@ -127,10 +148,14 @@ export default function App() {
               type="button"
               className="send-btn"
               data-testid="send-btn"
+              aria-label="Send message"
               disabled={!input.trim()}
-              onClick={() => void submit()}
+              onClick={() => {
+                void submit();
+                engage();
+              }}
             >
-              Send
+              <SendIcon />
             </button>
           )}
         </div>

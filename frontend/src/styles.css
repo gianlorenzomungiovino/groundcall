@@ -20,6 +20,7 @@
   --paper: var(--zone-0);
   --ink: #1a1d22;
   --ink-soft: #46505a;
+  --ink-faint: #6b7683;
   --line: #d5dde4;
 
   /* Inked shell: tinted slate rail + header, porcelain text. */
@@ -155,10 +156,16 @@ body {
   color: var(--rail-fg);
   border: 1px solid var(--rail-soft);
   border-radius: 6px;
-  padding: 6px 12px;
-  font-size: 13px;
+  padding: 8px 12px;
+  min-width: 44px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   cursor: pointer;
   transition: border-color 120ms ease-out;
+}
+.new-chat-btn svg {
+  display: block;
 }
 .new-chat-btn:hover {
   border-color: var(--accent-bright);
@@ -344,6 +351,15 @@ body {
   color: var(--ink-soft);
   font-size: 11px;
 }
+/* Retrieval-size chip: light gray, non-intrusive, tabular so digits don't shift.
+   Shown only while the box is expanded (raw-trace state), header-right. */
+.tool-chars {
+  color: var(--ink-faint);
+  opacity: 0.7;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.02em;
+}
 .tool-caret {
   color: var(--ink-soft);
   transition: transform 140ms ease-out;
@@ -503,6 +519,16 @@ body {
   color: var(--ink);
   transition: border-color 120ms ease-out, background-color 120ms ease-out;
 }
+/* Icon-only send: a bit wider than the glyph, glyph centered. */
+.send-btn {
+  min-width: 56px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.send-btn svg {
+  display: block;
+}
 .send-btn:hover:not(:disabled) {
   border-color: var(--accent);
   background: var(--accent-tint);
@@ -514,6 +540,8 @@ body {
 .stop-btn {
   border-color: var(--danger);
   color: var(--danger);
+  /* Wider than the icon send: the destructive control gets presence. */
+  min-width: 72px;
 }
 .stop-btn:hover {
   background: rgba(179, 38, 30, 0.08);
@@ -700,9 +728,20 @@ body {
 }
 
 @keyframes live-pulse {
-  0% { box-shadow: 0 0 0 0 rgba(47, 125, 79, 0.4); }
-  70% { box-shadow: 0 0 0 6px rgba(47, 125, 79, 0); }
-  100% { box-shadow: 0 0 0 0 rgba(47, 125, 79, 0); }
+  /* Crisp green swing: the dot itself moves between the base green and a
+     brighter, more saturated green, plus a stronger ring echo. The color
+     beat is the primary cue; scale/ring reinforce it. */
+  0%,
+  100% {
+    background: #2f7d4f;
+    box-shadow: 0 0 0 0 rgba(47, 125, 79, 0.55);
+    transform: scale(1);
+  }
+  50% {
+    background: #46c07a;
+    box-shadow: 0 0 0 7px rgba(47, 125, 79, 0.3);
+    transform: scale(1.16);
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -712,7 +751,19 @@ body {
   .new-chat-btn {
     transition: none;
   }
+  /* Reduced motion forbids vestibular movement (scale/ring), not luminance:
+     keep the live cue as an opacity breathe so the run state stays visible. */
   .status-streaming .status-dot {
-    animation: none;
+    animation: live-pulse-reduced 1.6s ease-in-out infinite;
+  }
+}
+
+@keyframes live-pulse-reduced {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.45;
   }
 }

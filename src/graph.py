@@ -39,7 +39,7 @@ import logging
 import sqlite3
 from typing import Any, AsyncIterator, Iterator
 
-from langchain_core.messages import AIMessage, AnyMessage, BaseMessage, ToolMessage
+from langchain_core.messages import AIMessage, AnyMessage, BaseMessage, HumanMessage, ToolMessage
 from langgraph.checkpoint.sqlite import SqliteSaver
 from langgraph.graph import END, MessagesState, StateGraph
 from langgraph.graph.state import CompiledStateGraph
@@ -67,14 +67,24 @@ _ANSWER_NOW_DIRECTIVE = (
 
 
 def _count_retrievals(messages: list[Any]) -> int:
-    """Number of successful, parseable auto_retrieve observations already in state.
+    """Number of successful, parseable auto_retrieve observations in the CURRENT turn.
+
+    Counting restarts at the last HumanMessage: the retrieval budget bounds one
+    turn's tool loop (termination safety for over-retrieving models) without
+    exhausting across a multi-turn conversation — later turns can still run the
+    targeted retrievals the user asks for. Cross-turn context growth stays capped
+    by the context_max_tokens window drop, not by this counter.
 
     Transient 'Connection closed' observations (which parse to nothing) are not
     counted, so the budget reflects real retrievals, not transport failures.
     """
+    start = 0
+    for i, msg in enumerate(messages):
+        if isinstance(msg, HumanMessage):
+            start = i + 1
     return sum(
         1
-        for msg in messages
+        for msg in messages[start:]
         if isinstance(msg, ToolMessage)
         and getattr(msg, "name", "") == "auto_retrieve"
         and msg.status != "error"
@@ -351,10 +361,23 @@ def _apply_window_drop(view: list[Any], max_tokens: int) -> list[Any]:
             i += 1
 
     idx = 0
+    dropped_tokens = 0
     while idx < len(groups) - 1 and total > max_tokens:
         lo, hi = groups[idx]
-        total -= sum(estimates[lo:hi])
+        removed = sum(estimates[lo:hi])
+        dropped_tokens += removed
+        total -= removed
         idx += 1
+    if idx:
+        # Drop events invalidate the provider-cached prefix from the drop point;
+        # log them so context.max_tokens can be tuned against evidence.
+        _TOOL_LOG.info(
+            "window drop: removed %d group(s) (~%d tokens); retained %d messages "
+            "as the new stable prefix",
+            idx,
+            dropped_tokens,
+            len(view) - groups[idx][0],
+        )
     return view[groups[idx][0]:]
 
 
@@ -390,12 +413,16 @@ def _tool_error_handler(exc: Exception, request: Any) -> str:
 
 
 def _is_transient(obj: Any) -> bool:
-    """True if an exception/result carries a transient MCP stdio close marker.
+    """True only for exception-shaped transient MCP stdio close markers.
 
-    Checks the benign markers only; 'Connection closed' strings carry no secrets.
+    Result text is never scanned: a successful retrieval legitimately embeds
+    the marker strings once the knowledge base indexes files documenting
+    these errors, and scanning result content misclassified healthy calls as
+    dead sessions (2026-12-11 incident; same bad practice as mcp_client).
     """
-    text = str(obj) if isinstance(obj, BaseException) else _message_text(obj)
-    return any(m in text for m in _TRANSIENT_MARKERS)
+    if not isinstance(obj, BaseException):
+        return False
+    return any(m in str(obj) for m in _TRANSIENT_MARKERS)
 
 
 def _wrap_tool_call(request: Any, handler: Any) -> ToolMessage:
@@ -426,14 +453,6 @@ def _wrap_tool_call(request: Any, handler: Any) -> ToolMessage:
                 tool_call_id=request.tool_call.get("id", ""),
                 status="error",
             )
-        if _is_transient(getattr(result, "content", result)) and attempt < _MAX_TOOL_RETRIES:
-            _TOOL_LOG.warning(
-                "tool %s transient close in result, retry %d/%d",
-                request.tool_call.get("name", "tool"),
-                attempt + 1,
-                _MAX_TOOL_RETRIES,
-            )
-            continue
         return result
     return ToolMessage(
         content=_tool_error_handler(last_exc or RuntimeError("transient tool failure"), request),
@@ -465,14 +484,6 @@ async def _awrap_tool_call(request: Any, handler: Any) -> ToolMessage:
                 tool_call_id=request.tool_call.get("id", ""),
                 status="error",
             )
-        if _is_transient(getattr(result, "content", result)) and attempt < _MAX_TOOL_RETRIES:
-            _TOOL_LOG.warning(
-                "tool %s transient close in result, retry %d/%d",
-                request.tool_call.get("name", "tool"),
-                attempt + 1,
-                _MAX_TOOL_RETRIES,
-            )
-            continue
         return result
     return ToolMessage(
         content=_tool_error_handler(last_exc or RuntimeError("transient tool failure"), request),
@@ -518,7 +529,10 @@ def build_graph(
     model input. When exceeded, `_apply_window_drop` removes the oldest groups
     from the model view (never from persisted state). None = no budget, no drop.
     """
-    bound_model = model.bind_tools(tools)
+    # parallel_tool_calls=False: the MCP stdio session is not concurrency-safe;
+    # parallel tool_calls from the model race it and surface as 'Connection
+    # closed' (documented regression fix, re-applied after being lost).
+    bound_model = model.bind_tools(tools, parallel_tool_calls=False)
     plain_model = model  # unbound: used for the final answer once the budget is reached
 
     # System prompt is always retained, so the drop budget covers only the view.
@@ -626,40 +640,46 @@ def run_stream(
     tool_names: dict[str, str] = {}
     latest_state: dict[str, Any] | None = None
 
-    for event in run:
-        method = event["method"]
-        namespace = event["params"]["namespace"]
-        data = event["params"]["data"]
-        if namespace != []:
-            continue
-        if method == "tools":
-            kind = data.get("event")
-            if kind == "tool-started":
-                tool_names[data["tool_call_id"]] = data.get("tool_name", "")
-                yield {
-                    "event": "tool_call",
-                    "tool_call_id": data["tool_call_id"],
-                    "tool_name": data.get("tool_name", ""),
-                    "input": data.get("input") or {},
-                }
-            elif kind == "tool-finished":
-                yield {
-                    "event": "observation",
-                    "tool_call_id": data["tool_call_id"],
-                    "tool_name": tool_names.get(data["tool_call_id"], ""),
-                    "output": _serialize_output(data.get("output")),
-                }
-            elif kind == "tool-error":
-                yield {
-                    "event": "observation",
-                    "tool_call_id": data["tool_call_id"],
-                    "tool_name": tool_names.get(data["tool_call_id"], ""),
-                    "error": str(data.get("message", "")),
-                }
-        elif method == "values":
-            latest_state = data
+    try:
+        for event in run:
+            method = event["method"]
+            namespace = event["params"]["namespace"]
+            data = event["params"]["data"]
+            if namespace != []:
+                continue
+            if method == "tools":
+                kind = data.get("event")
+                if kind == "tool-started":
+                    tool_names[data["tool_call_id"]] = data.get("tool_name", "")
+                    yield {
+                        "event": "tool_call",
+                        "tool_call_id": data["tool_call_id"],
+                        "tool_name": data.get("tool_name", ""),
+                        "input": data.get("input") or {},
+                    }
+                elif kind == "tool-finished":
+                    yield {
+                        "event": "observation",
+                        "tool_call_id": data["tool_call_id"],
+                        "tool_name": tool_names.get(data["tool_call_id"], ""),
+                        "output": _serialize_output(data.get("output")),
+                    }
+                elif kind == "tool-error":
+                    yield {
+                        "event": "observation",
+                        "tool_call_id": data["tool_call_id"],
+                        "tool_name": tool_names.get(data["tool_call_id"], ""),
+                        "error": str(data.get("message", "")),
+                    }
+            elif method == "values":
+                latest_state = data
 
-    yield {"event": "final_answer", "text": _final_answer_text(latest_state)}
+        yield {"event": "final_answer", "text": _final_answer_text(latest_state)}
+    finally:
+        # Stop/abort closes this generator when the client disconnects: abort()
+        # cancels the underlying graph run so its tool-retry loop cannot keep
+        # firing against a dead SSE connection. Idempotent on normal completion.
+        run.abort()
 
 
 async def run_stream_async(
@@ -674,40 +694,46 @@ async def run_stream_async(
     tool_names: dict[str, str] = {}
     latest_state: dict[str, Any] | None = None
 
-    async for event in run:
-        method = event["method"]
-        namespace = event["params"]["namespace"]
-        data = event["params"]["data"]
-        if namespace != []:
-            continue
-        if method == "tools":
-            kind = data.get("event")
-            if kind == "tool-started":
-                tool_names[data["tool_call_id"]] = data.get("tool_name", "")
-                yield {
-                    "event": "tool_call",
-                    "tool_call_id": data["tool_call_id"],
-                    "tool_name": data.get("tool_name", ""),
-                    "input": data.get("input") or {},
-                }
-            elif kind == "tool-finished":
-                yield {
-                    "event": "observation",
-                    "tool_call_id": data["tool_call_id"],
-                    "tool_name": tool_names.get(data["tool_call_id"], ""),
-                    "output": _serialize_output(data.get("output")),
-                }
-            elif kind == "tool-error":
-                yield {
-                    "event": "observation",
-                    "tool_call_id": data["tool_call_id"],
-                    "tool_name": tool_names.get(data["tool_call_id"], ""),
-                    "error": str(data.get("message", "")),
-                }
-        elif method == "values":
-            latest_state = data
+    try:
+        async for event in run:
+            method = event["method"]
+            namespace = event["params"]["namespace"]
+            data = event["params"]["data"]
+            if namespace != []:
+                continue
+            if method == "tools":
+                kind = data.get("event")
+                if kind == "tool-started":
+                    tool_names[data["tool_call_id"]] = data.get("tool_name", "")
+                    yield {
+                        "event": "tool_call",
+                        "tool_call_id": data["tool_call_id"],
+                        "tool_name": data.get("tool_name", ""),
+                        "input": data.get("input") or {},
+                    }
+                elif kind == "tool-finished":
+                    yield {
+                        "event": "observation",
+                        "tool_call_id": data["tool_call_id"],
+                        "tool_name": tool_names.get(data["tool_call_id"], ""),
+                        "output": _serialize_output(data.get("output")),
+                    }
+                elif kind == "tool-error":
+                    yield {
+                        "event": "observation",
+                        "tool_call_id": data["tool_call_id"],
+                        "tool_name": tool_names.get(data["tool_call_id"], ""),
+                        "error": str(data.get("message", "")),
+                    }
+            elif method == "values":
+                latest_state = data
 
-    yield {"event": "final_answer", "text": _final_answer_text(latest_state)}
+        yield {"event": "final_answer", "text": _final_answer_text(latest_state)}
+    finally:
+        # Stop/abort closes this generator when the client disconnects: abort()
+        # cancels the underlying graph run so its tool-retry loop cannot keep
+        # firing against a dead SSE connection. Idempotent on normal completion.
+        await run.abort()
 
 
 async def get_graph() -> CompiledStateGraph:

@@ -7,7 +7,7 @@
     },
     "prod": {
       "provider": "openai",
-      "model": "qwen4-35b-a3b-ud-q4_k_xl",
+      "model": "qwen4-35b-a3b-gsq-rco-iq3_s",
       "base_url": "http://localhost:8080/v1",
       "api_key_env": "OPENAI_API_KEY",
       "reasoning_effort": "low"
@@ -15,7 +15,10 @@
   },
   "mcp": {
     "command": "gsd-qdrant-mcp",
-    "args": ["--project", "."],
+    "args": [
+      "--project",
+      "."
+    ],
     "env": {
       "QDRANT_URL": "http://localhost:6333",
       "COLLECTION_NAME": "gsd_memory"
@@ -29,7 +32,7 @@
     "citations": 6
   },
   "context": {
-    "max_tokens": 12000
+    "max_tokens": 32000
   },
   "thread": {
     "thread_id": "langflow-main",

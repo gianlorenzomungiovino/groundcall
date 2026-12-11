@@ -31,12 +31,19 @@ def _coerce_hit(hit: Any) -> RetrievalResult | None:
 
     Mapping per plan (R008): relevance_score -> score, source -> source_path,
     content -> content (null becomes ""), project_id -> project_id.
-    A hit without a numeric score or string source is malformed -> skipped.
+    A null relevance_score is an adjacency chunk from the server and is KEPT
+    with score 0.0; a non-numeric non-null score or a non-string source is
+    malformed -> skipped.
     """
     if not isinstance(hit, dict):
         return None
     score = hit.get("relevance_score")
-    if isinstance(score, bool) or not isinstance(score, (int, float)):
+    if score is None:
+        # Adjacency chunks ship relevance_score=null and carry the surrounding
+        # content the model needs; dropping them (2026-12-11) starved the
+        # model view to the tiny 'found' chunks only.
+        score = 0.0
+    elif isinstance(score, bool) or not isinstance(score, (int, float)):
         return None
     source = hit.get("source")
     if not isinstance(source, str):
@@ -139,8 +146,10 @@ def parse_auto_retrieve(raw: Any) -> list[RetrievalResult]:
 
 # Compressed model-view constants (M002-S01 T02). The assembled prompt prefix
 # must stay byte-stable across turns for provider cache reuse, so the snippet
-# cap is a fixed constant — never per-turn randomness.
-DEFAULT_SNIPPET_CHARS = 600
+# cap is a fixed constant — never per-turn randomness. Set to the field maximum
+# so full retrieved chunks reach the model (the server already token-caps the
+# payload); cross-turn growth stays bounded by the context window drop.
+DEFAULT_SNIPPET_CHARS = 4000
 COMPRESSED_EMPTY_MARKER = "No retrieval results."
 _TRUNCATION_MARKER = "\n…[truncated]"
 

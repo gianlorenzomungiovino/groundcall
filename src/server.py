@@ -24,7 +24,10 @@ raw 500, so the client sees a clean terminal event.
 from __future__ import annotations
 
 import asyncio
+import logging
+import os
 from contextlib import asynccontextmanager
+from datetime import datetime
 from pathlib import Path
 from typing import AsyncIterator
 
@@ -36,7 +39,7 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from pydantic import BaseModel
 
-from src.config import load_config, resolve_model
+from src.config import context_budget, load_config, resolve_model
 from src.graph import build_graph, clear_thread, run_stream_async
 from src.mcp_client import load_tools
 
@@ -76,6 +79,21 @@ async def _stream_chat(graph, text: str, thread_id: str) -> AsyncIterator[Server
         )
 
 
+logger = logging.getLogger(__name__)
+
+# Bump when server-side behavior changes in a way that matters for diagnosis:
+# /healthz reports it so a stale server process can be ruled out instantly.
+SERVER_BUILD = "2026-12-10.abort-fix"
+
+
+def _file_stamp(path: Path) -> str:
+    """Human-readable mtime for the healthz build stamp."""
+    try:
+        return datetime.fromtimestamp(path.stat().st_mtime).isoformat(timespec="seconds")
+    except OSError:
+        return "unknown"
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     """Resolve provider + config once; the MCP session is opened per request.
@@ -89,6 +107,13 @@ async def lifespan(app: FastAPI):
     cfg = load_config()
     app.state.cfg = cfg
     app.state.model = resolve_model(config=cfg)
+    src = Path(__file__).parent
+    logger.info(
+        "server build %s | graph.py mtime %s | mcp_client.py mtime %s",
+        SERVER_BUILD,
+        _file_stamp(src / "graph.py"),
+        _file_stamp(src / "mcp_client.py"),
+    )
     yield
     app.state.model = None
     app.state.cfg = None
@@ -107,8 +132,35 @@ async def index(request: Request) -> HTMLResponse:
     """
     dist_index = DIST_DIR / "index.html"
     if dist_index.is_file():
-        return FileResponse(dist_index)
-    return templates.TemplateResponse(request=request, name="index.html")
+        # no-store: the browser must never serve a stale index.html from cache,
+        # which is how an old bundle kept getting recalled after rebuilds.
+        return FileResponse(dist_index, headers={"Cache-Control": "no-store"})
+    return templates.TemplateResponse(request=request, name="index.html", headers={"Cache-Control": "no-store"})
+
+
+@app.get("/healthz")
+async def healthz() -> JSONResponse:
+    """Build stamp + source mtimes + env-presence flags (names only, never
+    values) so two hosts can be diffed for environment drift that breaks the
+    MCP stdio child."""
+    src = Path(__file__).parent
+    env_flags = {
+        name: name in os.environ
+        for name in (
+            "HTTP_PROXY", "HTTPS_PROXY", "NO_PROXY", "NODE_OPTIONS",
+            "PYTHONIOENCODING", "PYTHONUTF8", "PYTHONHOME", "VIRTUAL_ENV",
+            "UV_PROJECT_ENVIRONMENT", "LANG", "TERM", "QDRANT_URL",
+        )
+    }
+    return JSONResponse(
+        {
+            "status": "ok",
+            "build": SERVER_BUILD,
+            "graph_mtime": _file_stamp(src / "graph.py"),
+            "mcp_client_mtime": _file_stamp(src / "mcp_client.py"),
+            "env_flags": env_flags,
+        }
+    )
 
 
 @app.post("/chat", response_class=EventSourceResponse)
@@ -133,7 +185,7 @@ async def chat(request: Request, body: ChatRequest) -> AsyncIterator[ServerSentE
             tools,
             checkpoint_path=app.state.cfg.checkpoint.path,
             retrieval_rounds=app.state.cfg.retrieval.rounds,
-            context_max_tokens=app.state.cfg.context.max_tokens,
+            context_max_tokens=context_budget(app.state.cfg),
         )
         # Fixed config thread: multi-turn history accumulates in SqliteSaver
         # across requests (M002-S01), so turn 2 sees turn 1's compressed

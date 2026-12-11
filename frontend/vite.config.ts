@@ -2,20 +2,24 @@
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 
-// Dev server proxies the agent API endpoints to FastAPI on :8000.
+// Dev server proxies the agent API endpoints to FastAPI. Default :8000;
+// override with BACKEND_ORIGIN when the backend runs elsewhere (e.g. 8001),
+// otherwise vite answers the browser with 500/ECONNREFUSED.
 // In prod, FastAPI serves the built dist/ directly (see src/server.py),
 // so the proxy is dev-only concern.
+const BACKEND_ORIGIN = process.env.BACKEND_ORIGIN ?? 'http://localhost:8000';
+
 export default defineConfig({
   plugins: [react()],
   server: {
     port: 5173,
     proxy: {
       '/chat': {
-        target: 'http://localhost:8000',
+        target: BACKEND_ORIGIN,
         changeOrigin: true,
       },
       '/reset': {
-        target: 'http://localhost:8000',
+        target: BACKEND_ORIGIN,
         changeOrigin: true,
       },
     },

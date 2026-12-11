@@ -204,3 +204,19 @@ def resolve_model(profile: str | None = None, *, config: AppConfig | None = None
     if prov.reasoning_effort:
         kwargs["reasoning_effort"] = normalize_reasoning_effort(prov.reasoning_effort)
     return init_chat_model(prov.model, model_provider=prov.provider, **kwargs)
+
+
+def context_budget(cfg: AppConfig, *, reserve: int = 4096) -> int:
+    """Effective retrieval cost cap for the default profile.
+
+    Layer 2: best-effort provider-agnostic window discovery (see
+    src.context_window), minus a reserve for completion + tool schemas.
+    Layer 1: the configured ceiling bounds cost when discovery fails or the
+    window is larger than the ceiling.
+    """
+    from src.context_window import effective_context_max_tokens
+
+    prov = cfg.providers[default_profile()]
+    return effective_context_max_tokens(
+        prov.base_url, prov.model, cfg.context.max_tokens, reserve=reserve
+    )

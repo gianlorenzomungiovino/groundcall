@@ -13,10 +13,12 @@
  * invocation would bypass hook dispatch and break useState).
  */
 import { renderToStaticMarkup } from 'react-dom/server';
+import { createRoot } from 'react-dom/client';
+import { act } from 'react-dom/test-utils';
 import React from 'react';
 import { describe, it, expect } from 'vitest';
 import ChatMessage from './ChatMessage';
-import ToolCallBox from './ToolCallBox';
+import ToolCallBox, { formatChars } from './ToolCallBox';
 
 describe('ChatMessage AI body wiring (S03)', () => {
   it('routes a markdown final_answer through renderPayload into the ai-message body', () => {
@@ -64,5 +66,39 @@ describe('ToolCallBox debug body wiring (S03)', () => {
       React.createElement(ToolCallBox, { title: 'error', error: 'boom' }),
     );
     expect(html).toContain('tool-error');
+  });
+
+  it('reveals the retrieval-size chip only while the box is expanded', async () => {
+    (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+    const div = document.createElement('div');
+    document.body.appendChild(div);
+    const root = createRoot(div);
+    await act(async () => {
+      root.render(
+        React.createElement(ToolCallBox, { title: 'tool_call · auto_retrieve', rawOutput: 'x'.repeat(1000) }),
+      );
+    });
+    // Collapsed: no char counter anywhere in the box.
+    expect(div.innerHTML).not.toContain('data-testid="tool-chars"');
+    await act(async () => {
+      (div.querySelector('.tool-toggle') as HTMLButtonElement).click();
+    });
+    // Expanded: single chip in the header, thousands-separated.
+    expect(div.innerHTML).toContain('data-testid="tool-chars"');
+    expect(div.innerHTML).toContain('1,000 chars');
+    expect(div.innerHTML).not.toContain('chars retrieved');
+    root.unmount();
+    div.remove();
+  });
+
+  it('hides the chip on error boxes', () => {
+    const html = renderToStaticMarkup(
+      React.createElement(ToolCallBox, { title: 'error', error: 'boom' }),
+    );
+    expect(html).not.toContain('data-testid="tool-chars"');
+  });
+
+  it('formatChars uses thousands separators', () => {
+    expect(formatChars(12400)).toBe('12,400');
   });
 });

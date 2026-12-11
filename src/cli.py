@@ -13,7 +13,7 @@ from __future__ import annotations
 import asyncio
 import sys
 
-from src.config import load_config, resolve_model
+from src.config import context_budget, load_config, resolve_model
 from src.graph import build_graph, run_stream_async
 from src.mcp_client import load_tools
 
@@ -27,7 +27,7 @@ async def demo(query: str) -> int:
             tools,
             checkpoint_path=cfg.checkpoint.path,
             retrieval_rounds=cfg.retrieval.rounds,
-            context_max_tokens=cfg.context.max_tokens,
+            context_max_tokens=context_budget(cfg),
         )
 
         print(f"[user] {query}")

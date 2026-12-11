@@ -20,6 +20,11 @@ import { useState } from 'react';
 import { renderPayload } from '../lib/render';
 import { parseCitations, dotDiameter, type Citation } from '../lib/citations';
 
+/** Thousands-separated char count for the retrieval-size chip (tabular-nums in CSS). */
+export function formatChars(n: number): string {
+  return new Intl.NumberFormat('en-US').format(n);
+}
+
 export interface ToolCallBoxProps {
   /** Header shown while collapsed, e.g. `tool_call · auto_retrieve`. */
   title: string;
@@ -55,6 +60,9 @@ export default function ToolCallBox({ title, rawOutput, error }: ToolCallBoxProp
   const [expanded, setExpanded] = useState(false);
   const toggle = () => setExpanded((e) => !e);
   const body = error ?? rawOutput ?? '(no payload yet)';
+  // Retrieval-size chip: chars of the raw payload this box carries (0 for
+  // error boxes / before any payload lands, so the chip stays hidden).
+  const chars = error || !rawOutput ? 0 : rawOutput.length;
 
   return (
     <div className={`tool-box${error ? ' tool-error' : ''}${grounded ? ' tool-grounded' : ''}`} data-testid="tool-call-box">
@@ -66,6 +74,11 @@ export default function ToolCallBox({ title, rawOutput, error }: ToolCallBoxProp
       >
         <span className="tool-title">{title}</span>
         <span className="tool-toggle-right">
+          {expanded && chars > 0 ? (
+            <span className="tool-chars" data-testid="tool-chars">
+              {formatChars(chars)} chars
+            </span>
+          ) : null}
           <span className="tool-state">
             {expanded ? 'raw trace' : grounded ? `${citations.length} hits` : 'collapsed'}
           </span>
