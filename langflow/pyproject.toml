@@ -14,6 +14,9 @@ dependencies = [
 ui = [
     "langflow",
 ]
-test = [
+
+# Test deps in the dev group so a plain `uv sync` provides pytest (CI + onboarding).
+[dependency-groups]
+dev = [
     "pytest>=8.0",
 ]

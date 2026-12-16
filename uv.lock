@@ -674,6 +674,55 @@ wheels = [
 ]
 
 [[package]]
+name = "groundcall"
+version = "0.1.0"
+source = { editable = "." }
+dependencies = [
+    { name = "fastapi" },
+    { name = "httpx" },
+    { name = "jinja2" },
+    { name = "langchain", extra = ["mcp"] },
+    { name = "langchain-openai" },
+    { name = "langchain-openrouter" },
+    { name = "langgraph" },
+    { name = "langgraph-checkpoint-sqlite" },
+    { name = "pydantic" },
+]
+
+[package.optional-dependencies]
+studio = [
+    { name = "langgraph-cli", extra = ["inmem"] },
+]
+
+[package.dev-dependencies]
+dev = [
+    { name = "pytest" },
+    { name = "pytest-asyncio" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "fastapi", specifier = ">=0.115" },
+    { name = "httpx", specifier = ">=0.27" },
+    { name = "jinja2", specifier = ">=3.1" },
+    { name = "langchain", specifier = ">=1.4.0" },
+    { name = "langchain", extras = ["mcp"], specifier = ">=1.4.0" },
+    { name = "langchain-openai", specifier = ">=0.4.0" },
+    { name = "langchain-openrouter", specifier = ">=0.1.0" },
+    { name = "langgraph", specifier = ">=1.2.0" },
+    { name = "langgraph-checkpoint-sqlite", specifier = ">=2.0.0" },
+    { name = "langgraph-cli", extras = ["inmem"], marker = "extra == 'studio'", specifier = ">=0.1.30" },
+    { name = "pydantic", specifier = ">=2.7" },
+]
+provides-extras = ["studio"]
+
+[package.metadata.requires-dev]
+dev = [
+    { name = "pytest", specifier = ">=8.0" },
+    { name = "pytest-asyncio", specifier = ">=0.23" },
+]
+
+[[package]]
 name = "grpcio"
 version = "1.85.4"
 source = { registry = "https://pypi.org/simple" }
@@ -1257,49 +1306,6 @@ sdist = { url = "https://files.pythonhosted.org/packages/a2/5c/94ffa0c0b9445ac28
 wheels = [
     { url = "https://files.pythonhosted.org/packages/71/0a/e96b6ca3b5a7d91af31fd82aee42e65beb6bbe884587e27df5460feee486/langchain_protocol-0.0.22-py3-none-any.whl", hash = "sha256:d264998a507b735320c15a7b366051cbf41e21f771bea1b03a911f2c58af02e7", size = 7579, upload-time = "2026-11-19T15:47:55.109Z" },
 ]
-
-[[package]]
-name = "groundcall"
-version = "0.1.0"
-source = { editable = "." }
-dependencies = [
-    { name = "fastapi" },
-    { name = "httpx" },
-    { name = "jinja2" },
-    { name = "langchain", extra = ["mcp"] },
-    { name = "langchain-openai" },
-    { name = "langchain-openrouter" },
-    { name = "langgraph" },
-    { name = "langgraph-checkpoint-sqlite" },
-    { name = "pydantic" },
-]
-
-[package.optional-dependencies]
-studio = [
-    { name = "langgraph-cli", extra = ["inmem"] },
-]
-test = [
-    { name = "pytest" },
-    { name = "pytest-asyncio" },
-]
-
-[package.metadata]
-requires-dist = [
-    { name = "fastapi", specifier = ">=0.115" },
-    { name = "httpx", specifier = ">=0.27" },
-    { name = "jinja2", specifier = ">=3.1" },
-    { name = "langchain", specifier = ">=1.4.0" },
-    { name = "langchain", extras = ["mcp"], specifier = ">=1.4.0" },
-    { name = "langchain-openai", specifier = ">=0.4.0" },
-    { name = "langchain-openrouter", specifier = ">=0.1.0" },
-    { name = "langgraph", specifier = ">=1.2.0" },
-    { name = "langgraph-checkpoint-sqlite", specifier = ">=2.0.0" },
-    { name = "langgraph-cli", extras = ["inmem"], marker = "extra == 'studio'", specifier = ">=0.1.30" },
-    { name = "pydantic", specifier = ">=2.7" },
-    { name = "pytest", marker = "extra == 'test'", specifier = ">=8.0" },
-    { name = "pytest-asyncio", marker = "extra == 'test'", specifier = ">=0.23" },
-]
-provides-extras = ["test", "studio"]
 
 [[package]]
 name = "langgraph"
