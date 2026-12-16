@@ -5291,7 +5291,7 @@ wheels = [
 ]
 
 [[package]]
-name = "langflow-rag-poc"
+name = "groundcall-langflow"
 version = "0.1.0"
 source = { virtual = "." }
 dependencies = [

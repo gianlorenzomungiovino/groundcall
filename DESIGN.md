@@ -1,6 +1,6 @@
 ---
-name: LangFlow Studio
-description: A portfolio-grade PoC console that shows a LangGraph+MCP RAG run trace, frame by frame.
+name: Groundcall
+description: Groundcall — local RAG agent trace console over the gsd-qdrant-knowledge index, frame by frame.
 colors:
   indigo-accent: "#2b5b92"
   indigo-bright: "#7fa6d6"
@@ -86,7 +86,7 @@ components:
     padding: "8px 14px"
 ---
 
-# Design System: LangFlow Studio
+# Design System: Groundcall
 
 ## Overview
 

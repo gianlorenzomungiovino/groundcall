@@ -1,7 +1,7 @@
 {
   "schemaVersion": 2,
   "generatedAt": "2026-12-04T00:00:00Z",
-  "title": "Design System: LangFlow Studio",
+  "title": "Design System: Groundcall",
   "extensions": {
     "colorMeta": {
       "indigo-accent": { "role": "primary", "displayName": "Indigo Accent", "canonical": "#2b5b92", "tonalRamp": ["#1c3c62", "#23486f", "#2b5b92", "#356a9f", "#4579a8", "#5a8bbb", "#7fa6d6", "#a6c2e0" ] },
@@ -37,7 +37,7 @@
       "kind": "header",
       "refersTo": "header-brand",
       "description": "Inked slate header: serif title, brand mark (bright indigo), trace-console caption.",
-      "html": "<header class=\"ds-header\"><span class=\"ds-mark\"></span><h1>LangFlow Studio</h1><span class=\"ds-sub\">trace console</span></header>",
+      "html": "<header class=\"ds-header\"><span class=\"ds-mark\"></span><h1>Groundcall</h1><span class=\"ds-sub\">trace console</span></header>",
       "css": ".ds-header { display:flex; align-items:center; gap:10px; background:#28313d; color:#e9eef4; padding:14px 20px; } .ds-header h1 { font:600 19px/1.15 'Sora', sans-serif; margin:0; } .ds-mark { width:10px; height:10px; border-radius:2px; background:#7fa6d6; } .ds-sub { font:400 12px 'Source Sans 3', sans-serif; letter-spacing:0.04em; text-transform:uppercase; color:#9fb0c2; }"
     },
     {

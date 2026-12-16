@@ -4,7 +4,7 @@
  * wired to the real POST /chat SSE stream and POST /reset.
  *
  * Transcript is persisted to localStorage keyed by the fixed config thread_id
- * (config.json thread.thread_id, default `langflow-main`) so the thread
+ * (config.json thread.thread_id, default `groundcall-main`) so the thread
  * survives browser reload (R010). New chat clears UI + storage only after
  * POST /reset succeeds — a failed reset leaves the transcript intact.
  */
@@ -13,7 +13,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { resetThread, streamChat, type SseFrame } from '../lib/sse';
 
 /** Mirrors config.json thread.thread_id — the fixed config thread (M002). */
-export const DEFAULT_THREAD_ID = 'langflow-main';
+export const DEFAULT_THREAD_ID = 'groundcall-main';
 
 export type TranscriptItem =
   | { kind: 'human'; text: string }

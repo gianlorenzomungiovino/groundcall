@@ -1,6 +1,8 @@
-# LangGraph + LangFlow RAG PoC
+# Groundcall
 
-A portfolio-grade proof-of-concept demonstrating a multi-step retrieval-augmented agent: a LangGraph tool loop driven by an MCP stdio knowledge base, a FastAPI SSE streaming frontend, and a LangFlow custom component that turns raw MCP retrieval hits into structured citations. It is a compact reference implementation — intended to be read by engineers who already know LangGraph and LangFlow.
+A local RAG agent + trace console that complements [gsd-qdrant-knowledge](https://www.npmjs.com/package/gsd-qdrant-knowledge): a LangGraph tool loop grounded in the Qdrant-backed project index, a FastAPI SSE streaming API, a full React frontend that renders the run trace frame by frame, and a LangFlow custom component that turns raw MCP retrieval hits into structured citations.
+
+**Scope: local-first, single-user.** No auth, no multi-tenancy — it runs on your machine against your local Qdrant instance and your API keys. That is a deliberate design choice, not an oversight: it keeps the security surface small and the setup to one `./setup.sh`.
 
 ## Overview
 
@@ -52,7 +54,7 @@ The model layer is profile-switchable (OpenRouter `:free` for development, a loc
 
 `POST /chat` accepts a validated `{"text": str}` body and yields named `ServerSentEvent` frames (`tool_call`, `observation`, `final_answer`) derived from `run_stream_async`. Every payload is a JSON-serializable dict, so the wire is never malformed. A mid-stream runtime failure is surfaced as a terminal `error` frame rather than a raw 500. `POST /reset` deletes the checkpoint thread so the next run starts clean.
 
-The UI is a React 18 + Vite SPA: `npm run build` emits the bundle that FastAPI serves at `/` (per-request `dist` check, so a rebuild is picked up without restart); when `dist` is missing it degrades to the Jinja `templates/index.html` fallback. During development, `cd frontend && npm run dev` serves Vite on `:5173` with a proxy forwarding `/chat` and `/reset` to the FastAPI app on `:8000`.
+The UI is a React 18 + Vite SPA (package `groundcall-agent`): `npm run build` emits the bundle that FastAPI serves at `/` (per-request `dist` check, so a rebuild is picked up without restart); when `dist` is missing it degrades to the Jinja `templates/index.html` fallback. During development, `cd frontend && npm run dev` serves Vite on `:5173` with a proxy forwarding `/chat` and `/reset` to the FastAPI app on `:8000`.
 
 Provider resolution happens in the app lifespan and fails loud: a broken provider or config refuses startup instead of serving a half-built graph. The MCP session is opened inside the request task (`load_tools` keeps the adapter context alive across the yielded tools) so every tool call reuses one persistent stdio session.
 
@@ -70,7 +72,7 @@ From a clean clone:
 
 `setup.sh` is idempotent (`set -euo pipefail`) and provisions:
 
-1. **Docker Qdrant** — stops any existing `qdrant-rag-poc` container and runs a fresh one on `6333`.
+1. **Docker Qdrant** — stops any existing `groundcall-qdrant` container and runs a fresh one on `6333`.
 2. **gsd-qdrant-knowledge** — `npm install -g gsd-qdrant-knowledge@latest`, providing the `gsd-qdrant-mcp` stdio binary referenced by `config.json`.
 3. **Main Python env** — `uv sync` (LangGraph + FastAPI).
 4. **LangFlow isolated env** — `cd langflow && uv sync` (`langflow-base==1.13.5`, `lfx`, deterministic test deps). For the UI add the extra: `cd langflow && uv sync --extra ui`.
@@ -79,7 +81,7 @@ From a clean clone:
 Manual equivalent:
 
 ```bash
-docker run -d --rm --name qdrant-rag-poc -p 6333:6333 qdrant/qdrant:latest
+docker run -d --rm --name groundcall-qdrant -p 6333:6333 qdrant/qdrant:latest
 npm install -g gsd-qdrant-knowledge@latest
 uv sync
 cd langflow && uv sync
@@ -151,3 +153,7 @@ ChatInput → CitationFormatter → LanguageModelComponent → ChatOutput
 ```
 
 The custom component's source is embedded in the flow, so the file is self-contained.
+
+## License
+
+Apache License 2.0 — see [LICENSE](LICENSE). Same license as the `gsd-qdrant-knowledge` MCP server this tool complements.

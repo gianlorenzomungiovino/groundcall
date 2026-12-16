@@ -11,7 +11,7 @@
 - SSE frames tool_call / observation / final_answer / error render faithfully, never dropped (R008).
 - Expanded body renders RAW persisted observation.output via renderPayload (never compressed model view).
 - XSS: renderPayload sanitizes (DOMPurify/markdown); ANSI/plain escaped; citation metadata as React text.
-- Fixed config thread_id (langflow-main); transcript persisted to localStorage; New chat clears only after /reset succeeds.
+- Fixed config thread_id (groundcall-main); transcript persisted to localStorage; New chat clears only after /reset succeeds.
 - Abort via AbortController → interrupted error frame; Stop replaces Send while busy.
 
 ## Do-not list

@@ -726,7 +726,7 @@ def test_clear_thread_removes_only_target_thread(tmp_path):
 
 def test_clear_thread_missing_tables_is_a_noop(tmp_path):
     """A fresh DB (never chatted) has no tables -> zero rows cleared, no exception."""
-    assert clear_thread(str(tmp_path / "fresh.db"), "langflow-main") == {
+    assert clear_thread(str(tmp_path / "fresh.db"), "groundcall-main") == {
         "checkpoints_removed": 0,
         "writes_removed": 0,
     }
@@ -737,7 +737,7 @@ def test_clear_thread_corrupt_file_raises_without_touching_it(tmp_path):
     bad = tmp_path / "broken.db"
     bad.write_bytes(b"not a sqlite database")
     with pytest.raises(sqlite3.DatabaseError):
-        clear_thread(str(bad), "langflow-main")
+        clear_thread(str(bad), "groundcall-main")
     assert bad.read_bytes() == b"not a sqlite database"
 
 

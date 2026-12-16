@@ -204,7 +204,7 @@ async def test_multi_turn_accumulates_on_fixed_thread(
     conn = sqlite3.connect(tmp_path / "sse-state.db")
     try:
         rows = conn.execute(
-            "SELECT count(*) FROM checkpoints WHERE thread_id = 'langflow-main'"
+            "SELECT count(*) FROM checkpoints WHERE thread_id = 'groundcall-main'"
         ).fetchone()[0]
     finally:
         conn.close()
@@ -234,16 +234,16 @@ async def test_reset_clears_thread_and_chat_starts_fresh(
             assert r.status_code == 200
             body = r.json()
             assert body["cleared"] is True
-            assert body["thread_id"] == "langflow-main"
+            assert body["thread_id"] == "groundcall-main"
             assert body["checkpoints_removed"] > 0
 
             conn = sqlite3.connect(tmp_path / "sse-state.db")
             try:
                 assert conn.execute(
-                    "SELECT count(*) FROM checkpoints WHERE thread_id = 'langflow-main'"
+                    "SELECT count(*) FROM checkpoints WHERE thread_id = 'groundcall-main'"
                 ).fetchone()[0] == 0
                 assert conn.execute(
-                    "SELECT count(*) FROM writes WHERE thread_id = 'langflow-main'"
+                    "SELECT count(*) FROM writes WHERE thread_id = 'groundcall-main'"
                 ).fetchone()[0] == 0
             finally:
                 conn.close()
@@ -261,7 +261,7 @@ async def test_reset_clears_thread_and_chat_starts_fresh(
             conn = sqlite3.connect(tmp_path / "sse-state.db")
             try:
                 assert conn.execute(
-                    "SELECT count(*) FROM checkpoints WHERE thread_id = 'langflow-main'"
+                    "SELECT count(*) FROM checkpoints WHERE thread_id = 'groundcall-main'"
                 ).fetchone()[0] == 0
             finally:
                 conn.close()

@@ -1,14 +1,14 @@
 #!/usr/bin/env bash
 #
-# Reproducible setup for the LangGraph + LangFlow RAG PoC.
+# Reproducible setup for Groundcall (local RAG agent + trace console).
 # Idempotent: safe to re-run. No credential values are written here;
 # only the .env template is created. Fill it yourself.
 set -euo pipefail
 
 # ── 1. Docker Qdrant (idempotent) ────────────────────────────────────────────
 # Stop any existing container, then run a fresh one on port 6333.
-docker rm -f qdrant-rag-poc 2>/dev/null || true
-docker run -d --rm --name qdrant-rag-poc -p 6333:6333 qdrant/qdrant:latest
+docker rm -f groundcall-qdrant 2>/dev/null || true
+docker run -d --rm --name groundcall-qdrant -p 6333:6333 qdrant/qdrant:latest
 
 # ── 2. gsd-qdrant-knowledge (MCP stdio server on PATH) ───────────────────────
 # Provides the `gsd-qdrant-mcp` binary referenced by config.json mcp.command.

@@ -1,7 +1,7 @@
 [project]
-name = "langflow-langgraph-rag-poc"
+name = "groundcall"
 version = "0.1.0"
-description = "LangGraph + MCP (gsd-qdrant) RAG PoC: agent tool loop, FastAPI SSE frontend, Strata/OpenRouter provider switch"
+description = "Local RAG agent + trace console for the gsd-qdrant-knowledge index: LangGraph tool loop, MCP retrieval, FastAPI SSE streaming frontend, OpenRouter/local provider switch"
 requires-python = ">=3.12"
 dependencies = [
     "langchain>=1.4.0",

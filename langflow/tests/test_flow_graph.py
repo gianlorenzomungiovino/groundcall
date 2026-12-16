@@ -31,7 +31,7 @@ IN_SCOPE_HIT = {
     "relevance_score": 0.83,
     "source": "src/retrieval.py",
     "content": "def parse_auto_retrieve(raw):\n    ...",
-    "project_id": "langflow-rag-poc",
+    "project_id": "groundcall",
 }
 OUT_OF_SCOPE_HIT = {
     "relevance_score": 0.5,
@@ -153,19 +153,19 @@ def test_graph_engine_loads_flow_and_wires_citation_node():
 # --------------------------------------------------------------------------- #
 
 def test_citation_node_returns_structured_citations():
-    data = _make_formatter({"task": "q", "results": [IN_SCOPE_HIT]}, scope="langflow-rag-poc").format_sources()
+    data = _make_formatter({"task": "q", "results": [IN_SCOPE_HIT]}, scope="groundcall").format_sources()
     citations = data.data["citations"]
     assert len(citations) == 1
     citation = citations[0]
-    assert citation["project"] == "langflow-rag-poc"
+    assert citation["project"] == "groundcall"
     assert citation["score"] == pytest.approx(0.83)
     assert citation["source_path"] == "src/retrieval.py"
     assert citation["snippet_truncated"].startswith("def parse_auto_retrieve")
 
 
 def test_citation_scope_filter_discards_out_of_scope():
-    citations = _make_formatter(BLOB, scope="langflow-rag-poc").format_sources().data["citations"]
-    assert [c["project"] for c in citations] == ["langflow-rag-poc"]
+    citations = _make_formatter(BLOB, scope="groundcall").format_sources().data["citations"]
+    assert [c["project"] for c in citations] == ["groundcall"]
 
 
 def test_citation_empty_payload_does_not_raise():

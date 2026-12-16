@@ -128,7 +128,7 @@ class ThreadConfig(BaseModel):
       - "never":  the thread is permanent; /reset must refuse.
     """
 
-    thread_id: str = "langflow-main"
+    thread_id: str = "groundcall-main"
     reset_mode: Literal["manual", "never"] = "manual"
 
     @field_validator("thread_id")

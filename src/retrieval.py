@@ -31,13 +31,18 @@ def _coerce_hit(hit: Any) -> RetrievalResult | None:
 
     Mapping per plan (R008): relevance_score -> score, source -> source_path,
     content -> content (null becomes ""), project_id -> project_id.
-    A null relevance_score is an adjacency chunk from the server and is KEPT
-    with score 0.0; a non-numeric non-null score or a non-string source is
-    malformed -> skipped.
+    An EXPLICIT null relevance_score is an adjacency chunk from the server and
+    is KEPT with score 0.0; a MISSING relevance_score key, a non-numeric
+    non-null score, or a non-string source is malformed -> skipped. The
+    present-key check distinguishes adjacency (server ships the key with a
+    null value) from a hit that simply lacks the field.
     """
     if not isinstance(hit, dict):
         return None
-    score = hit.get("relevance_score")
+    if "relevance_score" not in hit:
+        # A hit without the field at all is malformed, not adjacency.
+        return None
+    score = hit["relevance_score"]
     if score is None:
         # Adjacency chunks ship relevance_score=null and carry the surrounding
         # content the model needs; dropping them (2026-12-11) starved the

@@ -7,7 +7,7 @@ import { DEFAULT_THREAD_ID, useChat } from './hooks/useChat';
 import { useStickToBottom } from './hooks/useStickToBottom';
 
 /**
- * LangFlow Studio — Reference Desk console (redesign world). Shell first: an
+ * Groundcall — Reference Desk console (redesign world). Shell first: an
  * inked header (identity + thread + reset), a run-status rail spanning the full
  * height on the left, and the transcript + anchored composer in the right work
  * column — so the composer stops before the rail instead of crossing under it.
@@ -90,7 +90,7 @@ export default function App() {
       <header className="app-header">
         <div className="brand">
           <span className="brand-mark" aria-hidden="true" />
-          <h1>LangFlow Studio</h1>
+          <h1>Groundcall</h1>
           <span className="brand-sub">trace console</span>
         </div>
         {resetResult ? (

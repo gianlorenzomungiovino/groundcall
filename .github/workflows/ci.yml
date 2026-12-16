@@ -24,13 +24,15 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      # Health signal: the OpenRouter :free model must remain in the public
-      # catalog (no auth required). Fails explicitly if the model becomes paid,
-      # so the suite never silently runs against a non-free tier.
+      # Health signal: the dev-profile model from config.json must remain in
+      # the OpenRouter public catalog (no auth required). Read from config.json
+      # so the check can never drift from the model the app actually uses.
+      # Fails explicitly if the model leaves the :free tier or disappears.
       - name: OpenRouter :free model availability check
         run: |
-          curl -s https://openrouter.ai/api/v1/models \
-            | python3 -c "import json,sys; data=json.load(sys.stdin); ids=[m['id'] for m in data.get('data',[])]; assert 'meta-llama/llama-3.2-3b-instruct:free' in ids, f'FAIL: OpenRouter :free model meta-llama/llama-3.2-3b-instruct:free not in catalog'"
+          MODEL=$(python3 -c "import json; print(json.load(open('config.json'))['providers']['dev']['model'])") \
+            && curl -s https://openrouter.ai/api/v1/models \
+            | MODEL="$MODEL" python3 -c "import json,os,sys; model=os.environ['MODEL']; data=json.load(sys.stdin); ids=[m['id'] for m in data.get('data',[])]; assert model in ids, f'FAIL: OpenRouter model {model} not in :free catalog'"
 
       - name: Install uv
         uses: astral-sh/setup-uv@v6

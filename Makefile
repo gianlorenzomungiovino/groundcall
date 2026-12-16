@@ -1,4 +1,4 @@
-# LangGraph + MCP RAG PoC entry points.
+# Groundcall — local RAG agent + trace console entry points.
 #
 # demo:  run the CLI trace printer for a query (honors MODEL_PROFILE, default dev).
 # serve: start the FastAPI SSE app on :8000.

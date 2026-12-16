@@ -35,7 +35,7 @@
     "max_tokens": 32000
   },
   "thread": {
-    "thread_id": "langflow-main",
+    "thread_id": "groundcall-main",
     "reset_mode": "manual"
   }
 }

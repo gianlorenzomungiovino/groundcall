@@ -97,9 +97,9 @@ def test_resolve_model_profile_from_env_default(tmp_path, monkeypatch):
 
 
 def test_thread_block_defaults_when_absent(tmp_path):
-    """Absent thread block -> defaults (langflow-main / manual), no uuid4."""
+    """Absent thread block -> defaults (groundcall-main / manual), no uuid4."""
     cfg = load_config(write_cfg(tmp_path, json.dumps(GOOD)))
-    assert cfg.thread.thread_id == "langflow-main"
+    assert cfg.thread.thread_id == "groundcall-main"
     assert cfg.thread.reset_mode == "manual"
 
 
