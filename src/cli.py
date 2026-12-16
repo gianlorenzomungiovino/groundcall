@@ -1,11 +1,11 @@
-"""CLI demo trace printer: `make demo "query"` runs the graph and prints the trace.
+"""CLI trace printer: `make ask "query"` runs the graph and prints the trace.
 
 Resolves the provider via config + MODEL_PROFILE (default "dev"; local
 verification sets MODEL_PROFILE=prod to point at Strata). Loads the MCP tools,
 compiles the graph, streams the v3 trace, and prints it as
 user message -> tool_call -> observation -> final_answer.
 
-Usage: `python -m src.cli "your question"` or `make demo QUERY="..."`.
+Usage: `python -m src.cli "your question"` or `make ask QUERY="..."`.
 """
 
 from __future__ import annotations

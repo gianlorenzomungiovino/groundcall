@@ -1,15 +1,15 @@
 # Groundcall — local RAG agent + trace console entry points.
 #
-# demo:  run the CLI trace printer for a query (honors MODEL_PROFILE, default dev).
+# ask:   run the CLI trace printer for a query (honors MODEL_PROFILE, default dev).
 # serve: start the FastAPI SSE app on :8000.
 # test:  run the pytest suite.
 
 MODEL_PROFILE ?= dev
 QUERY ?= How does the graph tool loop work?
 
-.PHONY: demo serve-agent test serve-langflow test-langflow
+.PHONY: ask serve-agent test serve-langflow test-langflow
 
-demo:
+ask:
 	MODEL_PROFILE=$(MODEL_PROFILE) uv run python -m src.cli "$(QUERY)"
 
 # uv run does NOT load .env automatically; pass --env-file so API keys resolve.

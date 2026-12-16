@@ -1,6 +1,6 @@
 {
   "name": "rag_citations",
-  "description": "LangFlow RAG citations demo: ChatInput -> CitationFormatter -> LLM -> ChatOutput",
+  "description": "Groundcall RAG citations flow: ChatInput -> CitationFormatter -> LLM -> ChatOutput",
   "data": {
     "nodes": [
       {

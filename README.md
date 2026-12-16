@@ -92,7 +92,7 @@ cp .env.example .env   # then set OPENROUTER_API_KEY
 ## Running
 
 ```bash
-make demo "How does the graph tool loop work?"   # CLI trace printer (honors MODEL_PROFILE, default dev)
+make ask "How does the graph tool loop work?"   # CLI trace printer (honors MODEL_PROFILE, default dev)
 make serve-agent                                  # FastAPI SSE app on :8000 (serves frontend/dist if built)
 cd frontend && npm run dev                        # Vite dev server on :5173 proxying to :8000
 cd frontend && npm run build                      # SPA bundle served by FastAPI at /
