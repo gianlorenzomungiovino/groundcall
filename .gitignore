@@ -41,6 +41,9 @@ venv/
 target/
 vendor/
 
+# GitNexus local index cache (never sync)
+.gitnexus/
+
 # LangGraph SqliteSaver runtime checkpoint (grows per run; never commit the DB)
 state.db
 state.db-shm

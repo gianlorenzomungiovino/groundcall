@@ -114,7 +114,7 @@ async def test_index_serves_built_spa(tmp_path, monkeypatch, scripted_model_fact
             page = await client.get("/")
             assert page.status_code == 200
             assert 'id="root"' in page.text
-            assert "LangGraph RAG Demo" not in page.text  # SPA wins over Jinja
+            assert "Groundcall" not in page.text  # SPA wins over Jinja
 
 
 async def test_index_falls_back_to_jinja_ui_when_dist_missing(
@@ -133,7 +133,7 @@ async def test_index_falls_back_to_jinja_ui_when_dist_missing(
         async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
             page = await client.get("/")
             assert page.status_code == 200
-            assert "LangGraph RAG Demo" in page.text
+            assert "Groundcall" in page.text
             assert "/chat" in page.text  # Jinja fallback still POSTs to /chat
 
 
