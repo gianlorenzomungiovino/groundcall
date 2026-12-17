@@ -1,0 +1,172 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Groundcall — architecture banner</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Sora:wght@400;600;700&family=Source+Sans+3:wght@400;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+  :root {
+    /* Groundcall palette — DESIGN.md tokens, dark scene for a README banner. */
+    --ink-0: #101318;
+    --ink-1: #1a1d22;
+    --rail: #28313d;
+    --rail-deep: #1b222b;
+    --line: #333d4a;
+    --line-soft: #2b3542;
+    --rail-fg: #e9eef4;
+    --rail-soft: #9fb0c2;
+    --accent: #2b5b92;
+    --accent-deep: #1c3c62;
+    --accent-bright: #7fa6d6;
+    --accent-pale: #a6c2e0;
+    --live: #4f9f70;
+  }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    width: 1120px;
+    background: linear-gradient(180deg, var(--ink-0) 0%, var(--ink-1) 55%, #14181e 100%);
+    font-family: 'Source Sans 3', system-ui, sans-serif;
+    color: var(--rail-fg);
+    padding: 40px 48px 44px;
+  }
+
+  /* Header brand strip — mirrors the trace-console header */
+  .brand {
+    display: flex; align-items: baseline; gap: 12px;
+    padding-bottom: 22px; margin-bottom: 26px;
+    border-bottom: 1px solid var(--line-soft);
+  }
+  .mark {
+    width: 12px; height: 12px; border-radius: 3px;
+    background: var(--accent-bright); align-self: center;
+  }
+  .brand h1 {
+    font-family: 'Sora', sans-serif; font-weight: 600; font-size: 26px;
+    letter-spacing: -0.01em;
+  }
+  .brand .sub {
+    font-size: 12px; letter-spacing: 0.06em; text-transform: uppercase;
+    color: var(--rail-soft);
+  }
+  .brand .tagline {
+    margin-left: auto; font-family: 'JetBrains Mono', monospace;
+    font-size: 12px; color: var(--rail-soft);
+  }
+
+  .stack { display: flex; flex-direction: column; align-items: stretch; }
+
+  .layer {
+    background: var(--rail-deep);
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    padding: 24px 28px;
+    text-align: center;
+  }
+  .layer.backend {
+    background: linear-gradient(180deg, #212a36 0%, var(--rail-deep) 100%);
+    border-color: #3a4656;
+  }
+  .layer-name {
+    font-family: 'JetBrains Mono', monospace; font-size: 11.5px;
+    letter-spacing: 0.08em; text-transform: uppercase;
+    color: var(--accent-bright); margin-bottom: 10px;
+  }
+  .layer h2 {
+    font-family: 'Sora', sans-serif; font-weight: 600; font-size: 24px;
+    letter-spacing: -0.01em; margin-bottom: 8px;
+  }
+  .layer .desc { font-size: 15px; color: var(--rail-soft); line-height: 1.5; }
+
+  .divider { border: 0; border-top: 1px solid var(--line); margin: 16px 24px; }
+
+  .loop {
+    font-family: 'JetBrains Mono', monospace; font-size: 14px;
+    color: var(--rail-fg); margin-bottom: 8px;
+  }
+  .loop .arrow { color: var(--accent-bright); }
+
+  /* Connectors */
+  .connector {
+    display: flex; flex-direction: column; align-items: center;
+    padding: 14px 0;
+  }
+  .connector .arrows {
+    font-size: 20px; line-height: 1; color: var(--rail-soft);
+    letter-spacing: 2px; margin-bottom: 8px;
+  }
+  .pill {
+    font-family: 'JetBrains Mono', monospace; font-size: 12.5px;
+    color: var(--accent-pale);
+    background: var(--accent-deep);
+    border: 1px solid #35608f;
+    border-radius: 999px;
+    padding: 5px 16px;
+  }
+  .pill.mcp { color: #a8d8bc; background: #183c27; border-color: #2f7d4f; }
+
+  .integration {
+    background: var(--rail-deep);
+    border: 1px dashed var(--line);
+    border-radius: 10px;
+    padding: 20px 28px;
+    text-align: center;
+    margin-top: 18px;
+  }
+  .integration h3 {
+    font-family: 'Sora', sans-serif; font-weight: 600; font-size: 17px;
+    margin-bottom: 6px;
+  }
+  .integration .desc { font-size: 14px; color: var(--rail-soft); }
+</style>
+</head>
+<body>
+  <header class="brand">
+    <span class="mark"></span>
+    <h1>Groundcall</h1>
+    <span class="sub">trace console</span>
+    <span class="tagline">local-first · single-user</span>
+  </header>
+
+  <div class="stack">
+    <section class="layer">
+      <div class="layer-name">Application layer</div>
+      <h2>React 18 + TypeScript</h2>
+      <div class="desc">Chat UI · Agent tracing · Retrieval inspection · Citations</div>
+    </section>
+
+    <div class="connector">
+      <div class="arrows">↕</div>
+      <span class="pill">HTTP + SSE streaming</span>
+    </div>
+
+    <section class="layer backend">
+      <div class="layer-name">Backend &amp; agent orchestration</div>
+      <h2>FastAPI + LangGraph</h2>
+      <div class="desc">LangChain · StateGraph · ToolNode · SQLite checkpointing</div>
+      <hr class="divider">
+      <div class="loop">LLM <span class="arrow">→</span> tool_call <span class="arrow">→</span> observation <span class="arrow">→</span> LLM</div>
+      <div class="desc">Conditional edges · Context budget · Recursion limit · SqliteSaver threads</div>
+    </section>
+
+    <div class="connector">
+      <div class="arrows">↕</div>
+      <span class="pill mcp">MCP · stdio</span>
+    </div>
+
+    <section class="layer">
+      <div class="layer-name">Knowledge &amp; retrieval</div>
+      <h2>gsd-qdrant-knowledge</h2>
+      <div class="desc">MCP server · Retrieval pipeline · Embeddings · Qdrant</div>
+      <div class="desc">Persistent knowledge and project-scoped retrieval</div>
+    </section>
+
+    <section class="integration">
+      <div class="layer-name" style="margin-bottom:6px">Additional integration</div>
+      <h3>LangFlow</h3>
+      <div class="desc">CitationFormatter custom component — structured citation formatting and scope filtering</div>
+    </section>
+  </div>
+</body>
+</html>

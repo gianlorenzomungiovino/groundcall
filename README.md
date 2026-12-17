@@ -19,15 +19,22 @@ The model layer is profile-switchable (OpenRouter `:free` for development, a loc
 
 ### LangGraph tool loop
 
+![Groundcall architecture — React 18 + TypeScript over FastAPI + LangGraph, speaking MCP stdio to gsd-qdrant-knowledge, with LangFlow as an additional integration](docs/banner.png)
+
 ```
               ┌─────────────┐
    entry ───► │  llm_call   │  model bound with bind_tools + system prompt
               └──────┬──────┘
                      │ should_continue (conditional edge)
-            ┌────────┴────────┐
-            │ tool_calls?     │
-            ├─ yes ► tool_node ──► (loops back to llm_call)
-            └─ no  ► END
+              ┌──────┴──────┐
+              │ tool_calls? │
+              └─┬─────────┬─┘
+           yes──┘         └──no
+                │         │
+                ▼         ▼
+          ┌───────────┐   END
+          │ tool_node │   tool_calls executed, ToolMessage appended
+          └───────────┘   always returns to llm_call (loop)
 ```
 
 - `llm_call` invokes the bound model with a system prompt that instructs it to call `auto_retrieve` and, when results are empty or clearly irrelevant, **rephrase and retry itself** — the retry is model-decided, not hard-coded.
