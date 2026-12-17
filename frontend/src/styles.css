@@ -385,17 +385,34 @@ body {
   gap: 8px;
 }
 
+.agent-skeleton {
+  position: relative;
+  overflow: hidden;
+}
+
+/* Riflesso di smalto — same diagonal gloss as the .ch-band color cards on
+   the Moro Design Store home: a 115deg light band sweeps across the card
+   content (bars + role label), then rests before the next pass. The bars
+   stay flat tonal so the sweep is the only motion, like the band. */
+.agent-skeleton::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(
+    115deg,
+    transparent 40%,
+    rgba(255, 255, 255, 0.55) 50%,
+    transparent 62%
+  );
+  transform: translateX(-130%);
+  animation: skeleton-sweep 2.4s cubic-bezier(0.2, 0.7, 0.3, 1) infinite;
+}
+
 .agent-skeleton .skeleton-line {
   height: 12px;
   border-radius: 4px;
-  background: linear-gradient(
-    90deg,
-    var(--zone-2) 25%,
-    var(--zone-1) 50%,
-    var(--zone-2) 75%
-  );
-  background-size: 200% 100%;
-  animation: skeleton-shimmer 1.6s ease-in-out infinite;
+  background: var(--zone-2);
 }
 
 /* Staggered widths read as a real paragraph, not three identical bricks. */
@@ -409,12 +426,16 @@ body {
   width: 58%;
 }
 
-@keyframes skeleton-shimmer {
+@keyframes skeleton-sweep {
+  /* Slow traversal, frequent passes (owner, 2026-12-17): the band takes
+     ~1.8s to cross (75% of the cycle) with only a 0.6s rest between
+     passes — slower than the Moro 0.9s hover, but not rare. */
   0% {
-    background-position: 200% 0;
+    transform: translateX(-130%);
   }
+  75%,
   100% {
-    background-position: -200% 0;
+    transform: translateX(130%);
   }
 }
 
@@ -423,8 +444,14 @@ body {
      Drop the sweep (the vestibular-heavy part) and keep a slow, calm
      luminance breathe so the placeholder still reads as live. */
   .agent-skeleton .skeleton-line {
-    background: var(--zone-2);
     animation: skeleton-pulse 1.6s ease-in-out infinite;
+  }
+  .agent-skeleton::after {
+    /* Owner decision (2026-12-17): the gloss keeps sweeping under reduced
+       motion, but at a much slower, calmer cadence (6s) — the moving
+       reflection is the placeholder's signature cue and must not freeze
+       into a static band. */
+    animation: skeleton-sweep 4.5s cubic-bezier(0.2, 0.7, 0.3, 1) infinite;
   }
 }
 

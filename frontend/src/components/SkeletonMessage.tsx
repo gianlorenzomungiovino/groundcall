@@ -4,8 +4,9 @@
  * It mirrors the real Agent card (same container, role label, paper tone) so
  * the layout is held and the arrival swaps bars for text without a jump.
  *
- * Reference Desk world: flat tonal bars on the zone ramp, a restrained
- * luminance shimmer (no white glare, no shadow). Screen readers get the cue
+ * Reference Desk world: flat tonal bars on the zone ramp, crossed by a
+ * diagonal enamel gloss sweep (the .ch-band reflection from the Moro Design
+ * Store home) so the waiting card feels alive without white glare or shadow. Screen readers get the cue
  * from the sr-only status line in the transcript, not from the bars
  * (aria-hidden), so the log announces state changes once, not per frame.
  */
